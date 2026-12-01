@@ -19,7 +19,6 @@ body {
 .shell { height: 100vh; overflow: hidden; background: #1f2638; }
 .shell-main.ant-layout { height: 100vh; overflow: hidden; background: #f4f6f9; }
 .shell-sider.ant-layout-sider { background: #1f2638; border-right: 0; height: 100vh; overflow: visible; }
-.shell-sider .ant-layout-sider-zero-width-trigger { top: 10px; inset-inline-start: 8px; width: 32px; height: 32px; line-height: 32px; background: #2f5bd3; color: #fff; border-radius: 6px; z-index: 20; }
 .shell-sider .ant-layout-sider-children { display: flex; flex-direction: column; min-height: 100%; max-height: 100vh; overflow: auto; background: #1f2638; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 16px; }
 .brand-mark { width: 28px; height: 28px; border-radius: 6px; border: 0; background: #2f5bd3; color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 13px; }
@@ -32,6 +31,9 @@ body {
 
 .shell-header.ant-layout-header { background: #fff; height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e6e9ef; line-height: normal; }
 .shell-tools { display: flex; gap: 8px; align-items: center; }
+.shell-header-start { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.shell-header .shell-mobile-trigger.ant-btn { display: none; }
+.shell-mobile-menu.ant-menu { border-inline-end: 0; }
 .shell-content { padding: 12px 20px 28px; overflow: auto; flex: 1; min-height: 0; }
 .shell-content-qa { display: flex; flex-direction: column; padding-bottom: 16px; }
 .scaffold-alert { margin-bottom: 16px; }
@@ -225,12 +227,15 @@ mark.eval-hit { background: #f0f2f5; color: inherit; box-shadow: inset 0 -1px 0 
 .trace-stages { margin: 12px 0; }
 .close-form .ant-input-textarea-show-count { margin-bottom: 18px; }
 
-@media (max-width: 992px) {
-  .shell-header.ant-layout-header { padding-left: 48px; }
+@media (max-width: 991px) {
+  .shell-sider.ant-layout-sider { display: none; }
+  .shell-header.ant-layout-header { padding-inline: 12px; }
+  .shell-header .shell-mobile-trigger.ant-btn { display: inline-flex; }
 }
 @media (max-width: 768px) {
   .shell-header.ant-layout-header { padding-right: 12px; }
   .shell-content { padding: 12px; }
+  .dev-banner > span:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
   .page-head { flex-direction: column; }
   .metric-strip { grid-template-columns: 1fr 1fr; }
   .metric-cell { border-bottom: 1px solid #e6e9ef; }

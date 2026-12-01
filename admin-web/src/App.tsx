@@ -1,5 +1,5 @@
-import { App as AntApp, Breadcrumb, Button, ConfigProvider, Layout, Menu, Spin } from "antd";
-import { Suspense, useState, type ReactNode } from "react";
+import { App as AntApp, Breadcrumb, Button, ConfigProvider, Drawer, Layout, Menu, Spin } from "antd";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ConnectControl, SessionProvider, useSession } from "./session";
 import { demoLoginAllowed, LoginPage } from "./features/login/LoginPage";
 import { NAV, NEEDS_KB, visibleNav, type NavKey } from "./nav";
@@ -67,7 +67,7 @@ function Entry({ initialMode }: { initialMode: Mode }) {
   return <AntApp message={{ top: onLoginPage ? TOAST_TOP.login : TOAST_TOP.console, maxCount: 3, duration: 3 }}>{view}</AntApp>;
 }
 
-/** 开发环境提示：一行小字，可关闭；不再是整块黄色横幅。 */
+/** 开发环境提示：默认紧凑，窄屏换行，用户可关闭。 */
 export function DevBanner({ connected }: { connected: boolean }) {
   const [open, setOpen] = useState(true);
   if (!open) return null;
@@ -86,6 +86,23 @@ export function DevBanner({ connected }: { connected: boolean }) {
 function Shell({ onLogin }: { onLogin: () => void }) {
   const session = useSession();
   const [chosen, setActive] = useState<NavKey>("overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const content = useRef<HTMLElement>(null);
+  const mobileTrigger = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
+  const wasNavOpen = useRef(false);
+  useLayoutEffect(() => {
+    const restore = wasNavOpen.current && !mobileNavOpen;
+    wasNavOpen.current = mobileNavOpen;
+    if (restore) mobileTrigger.current?.focus({ preventScroll: true });
+  }, [mobileNavOpen]);
+  useEffect(() => {
+    const layout = window.matchMedia("(min-width: 992px)");
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileNavOpen(false);
+    };
+    layout.addEventListener("change", closeOnDesktop);
+    return () => layout.removeEventListener("change", closeOnDesktop);
+  }, []);
   const nav = visibleNav(session.client ? session.account?.roles ?? [] : undefined);
   // 换了账号或角色被降低后，当前页面不在菜单里时回到总览。
   const active: NavKey = nav.some((n) => n.key === chosen) ? chosen : "overview";
@@ -93,10 +110,14 @@ function Shell({ onLogin }: { onLogin: () => void }) {
   const current = NAV.find((n) => n.key === active) ?? NAV[0];
   const Page = LAZY_ROUTES[active];
   const blocked = session.client && !session.kbId && NEEDS_KB.includes(active);
+  const menuItems = nav.map(({ key, label }) => ({ key, label }));
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [active]);
 
   return (
     <Layout className="shell">
-      <Layout.Sider theme="dark" width={208} className="shell-sider" breakpoint="lg" collapsedWidth={0}>
+      <Layout.Sider theme="dark" width={208} className="shell-sider">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">知</span>
           <div>
@@ -110,7 +131,7 @@ function Shell({ onLogin }: { onLogin: () => void }) {
           className="shell-menu"
           selectedKeys={[active]}
           onClick={({ key }) => setActive(key as NavKey)}
-          items={nav.map((n) => ({ key: n.key, label: n.label }))}
+          items={menuItems}
         />
         <div className="shell-user">
           <div>
@@ -121,12 +142,18 @@ function Shell({ onLogin }: { onLogin: () => void }) {
       </Layout.Sider>
       <Layout className="shell-main">
         <Layout.Header className="shell-header">
-          <Breadcrumb items={[{ title: kbName ?? "知识库" }, { title: current.label }]} />
+          <div className="shell-header-start">
+            <Button ref={mobileTrigger} className="shell-mobile-trigger" aria-label="打开导航" aria-haspopup="dialog"
+              aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
+              菜单
+            </Button>
+            <Breadcrumb items={[{ title: kbName ?? "知识库" }, { title: current.label }]} />
+          </div>
           <div className="shell-tools">
             <ConnectControl onLogin={onLogin} />
           </div>
         </Layout.Header>
-        <Layout.Content className={active === "qa" ? "shell-content shell-content-qa" : "shell-content"}>
+        <Layout.Content ref={content} className={active === "qa" ? "shell-content shell-content-qa" : "shell-content"}>
           <DevBanner connected={Boolean(session.client)} />
           {blocked ? <NoKnowledgeBase /> : (
             <Suspense fallback={<div className="route-loading"><Spin /></div>}>
@@ -135,6 +162,13 @@ function Shell({ onLogin }: { onLogin: () => void }) {
           )}
         </Layout.Content>
       </Layout>
+      {mobileNavOpen && (
+        <Drawer title="功能导航" placement="left" size={288} open focusable={{ focusTriggerAfterClose: false }}
+          onClose={() => setMobileNavOpen(false)} styles={{ body: { padding: "8px 12px" } }}>
+          <Menu mode="inline" className="shell-mobile-menu" selectedKeys={[active]} items={menuItems}
+            onClick={({ key }) => { setActive(key as NavKey); setMobileNavOpen(false); }} />
+        </Drawer>
+      )}
     </Layout>
   );
 }
