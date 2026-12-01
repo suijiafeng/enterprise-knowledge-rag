@@ -202,3 +202,27 @@ describe("refusals and cited sources", () => {
     expect(screen.getByText(/引用核对：1\/1 句/)).toBeTruthy();
   });
 });
+
+it("跳到被点击的回答的来源，而不是当前选中的同号引用", async () => {
+  const first = {
+    ...answered,
+    answer: "较早回答[1]",
+    citations: [{ documentId: "doc-1", versionId: "v1", title: "旧回答来源", excerpt: "虚构摘录甲" }],
+  };
+  const second = {
+    ...answered,
+    id: "m2",
+    answer: "较新回答[1]",
+    citations: [{ documentId: "doc-2", versionId: "v2", title: "新回答来源", excerpt: "虚构摘录乙" }],
+  };
+  render(<LiveQa client={clientWith({
+    conversations: vi.fn(async () => [conversation]),
+    messages: vi.fn(async () => [first, second]),
+  })} kbId="kb" modelEnabled />);
+  fireEvent.click(await screen.findByText("虚构会话"));
+  await screen.findByText("新回答来源");
+  fireEvent.click(screen.getAllByRole("button", { name: "来源 1" })[0]!);
+  const citation = document.querySelector("[data-qa-citation='1']");
+  expect(citation?.textContent).toContain("旧回答来源");
+  expect(document.activeElement).toBe(citation);
+});

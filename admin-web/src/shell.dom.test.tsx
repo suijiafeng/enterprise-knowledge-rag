@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DevBanner } from "./App";
+import { App, DevBanner } from "./App";
 import { NAV, visibleNav } from "./nav";
 import { LAZY_ROUTES } from "./routes";
 
@@ -32,4 +32,18 @@ describe("console shell", () => {
     expect(keys(["IT_ADMIN", "KB_OPERATOR"])).toEqual(NAV.map((n) => n.key));
     expect(keys([])).toEqual([]);
   });
+});
+
+it("窄屏导航展示完整名称，选择菜单后关闭并回到内容顶部", async () => {
+  const { findByRole, findByText } = render(<App initialMode="sample" />);
+  const content = document.querySelector<HTMLElement>(".shell-content")!;
+  content.scrollTop = 200;
+  fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
+  const drawer = await findByRole("dialog", { name: "功能导航" });
+  expect(drawer.textContent).toContain("问答工作台");
+  expect(drawer.textContent).toContain("问答记录");
+  fireEvent.click(within(drawer).getByRole("menuitem", { name: "问答工作台" }));
+  await findByText("示例会话与离线回放。登录后连接本地服务提问。");
+  expect(screen.getByRole("button", { name: "打开导航" }).getAttribute("aria-expanded")).toBe("false");
+  expect(content.scrollTop).toBe(0);
 });

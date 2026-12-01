@@ -46,7 +46,7 @@ export function PublicEvaluation({ snapshot }: { snapshot: ExampleSnapshot }) {
       )}
       {selected && compared && (
         <Card size="small" title="示例对比">
-          <Table size="small" pagination={false} rowKey="key" dataSource={[...parameterRows(selected, compared), ...metricRows(selected, compared)]}
+          <Table size="small" pagination={false} rowKey="key" scroll={{ x: 560 }} dataSource={[...parameterRows(selected, compared), ...metricRows(selected, compared)]}
             columns={[
               { title: "项目", dataIndex: "name" },
               { title: "较新一次", dataIndex: "left" },

@@ -1,6 +1,7 @@
 import { Alert, Button, Card, Progress, Tag, Typography } from "antd";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { AnswerText } from "./AnswerText";
+import { useCitationJump } from "./useCitationJump";
 import { chatReducer, initialChatState, type Citation } from "./chatState";
 import type { QaData } from "./fixtures";
 
@@ -21,6 +22,11 @@ export function QaWorkbench({ data }: { data: QaData }) {
   const [sessionId, setSessionId] = useState(data.sessions[0]?.id);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [sourcesOpen, setSourcesOpen] = useState(true);
+  const { panel: sourcesPanel, jumpToCitation } = useCitationJump();
+  const revealCitation = (index: number) => {
+    setSourcesOpen(true);
+    jumpToCitation(index);
+  };
   const [active, setActive] = useState<number | undefined>();
   const [stream, dispatch] = useReducer(chatReducer, initialChatState);
   const timers = useRef<number[]>([]);
@@ -48,7 +54,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
   const cols = ["qa-grid", historyOpen ? "" : "no-history", sourcesOpen ? "" : "no-sources"].join(" ");
 
   return (
-    <div className="page">
+    <div className="page qa-workbench">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">问答工作台</Typography.Title>
@@ -57,21 +63,6 @@ export function QaWorkbench({ data }: { data: QaData }) {
       </div>
 
       <div className={cols}>
-        {historyOpen && (
-          <Card size="small" title="会话历史" extra={<Button type="text" size="small" aria-label="收起会话历史" onClick={() => setHistoryOpen(false)}>‹</Button>}>
-            <ul className="session-list">
-              {data.sessions.map((s) => (
-                <li key={s.id}>
-                  <button type="button" className={s.id === sessionId ? "session active" : "session"} onClick={() => setSessionId(s.id)}>
-                    <span>{s.title}</span>
-                    <span className="mono session-time">{s.updatedAt}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-
         <Card size="small" className="qa-main">
           <div className="qa-toggles">
             {!historyOpen && <Button size="small" onClick={() => setHistoryOpen(true)}>› 会话历史</Button>}
@@ -88,7 +79,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
                     <div className="answer-meta">示例回答</div>
                   </div>
                 </div>
-                <AnswerText text={data.sample.answer} citationCount={data.sample.citations.length} activeIndex={active} onCite={setActive} />
+                <AnswerText text={data.sample.answer} citationCount={data.sample.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
                 <CitationChips citations={data.sample.citations} />
                 <div className="answer-foot">
                   <Tag>{VALIDATED_NOTE}</Tag>
@@ -104,7 +95,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
             离线回放 · 点选示例问题，体验回答逐步生成
           </div>
           <div className="replay-card">
-            {stream.status === "idle" && <Button shape="round" aria-label={`体验示例问题：${data.sample.question}`} onClick={replay}>{data.sample.question}</Button>}
+            {stream.status === "idle" && <Button aria-label={`体验示例问题：${data.sample.question}`} onClick={replay}>{data.sample.question}</Button>}
             {running && (
               <>
                 <p className="answer-text">{stream.text || "正在生成回答…"}<span className="caret" aria-hidden="true" /></p>
@@ -113,7 +104,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
             )}
             {stream.status === "complete" && (
               <>
-                <AnswerText text={stream.text} citationCount={stream.citations.length} onCite={() => {}} />
+                <AnswerText text={stream.text} citationCount={stream.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
                 <CitationChips citations={stream.citations} />
                 <Tag>{VALIDATED_NOTE}</Tag>
                 <Button size="small" onClick={replay}>再次回放</Button>
@@ -133,21 +124,38 @@ export function QaWorkbench({ data }: { data: QaData }) {
         </Card>
 
         {sourcesOpen && (
-          <Card size="small" title="检索来源 · 示例" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
-            {data.sources.map((s, i) => (
-              <div key={s.chunk} className={active === i + 1 ? "source-card active" : "source-card"}>
-                <div className="source-head">
-                  <span className="chunk-seq">#{i + 1}</span>
-                  <span className="source-title">{s.title} · chunk {s.chunk}</span>
+          <Card size="small" className="qa-sources-pane" title="检索来源 · 示例" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
+            <div ref={sourcesPanel}>
+              {data.sources.map((s, i) => (
+                <div key={s.chunk} data-qa-citation={i + 1} tabIndex={-1} className={active === i + 1 ? "source-card active" : "source-card"}>
+                  <div className="source-head">
+                    <span className="chunk-seq">#{i + 1}</span>
+                    <span className="source-title">{s.title} · chunk {s.chunk}</span>
+                  </div>
+                  <div className="source-sim">
+                    <span>相似度</span>
+                    <Progress percent={Math.round(s.similarity * 100)} showInfo={false} size="small" />
+                    <span className="mono">{s.similarity.toFixed(2)}</span>
+                  </div>
+                  <div className="chunk-text">{s.excerpt}</div>
                 </div>
-                <div className="source-sim">
-                  <span>相似度</span>
-                  <Progress percent={Math.round(s.similarity * 100)} showInfo={false} size="small" />
-                  <span className="mono">{s.similarity.toFixed(2)}</span>
-                </div>
-                <div className="chunk-text">{s.excerpt}</div>
-              </div>
-            ))}
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {historyOpen && (
+          <Card size="small" className="qa-history-pane" title="会话历史" extra={<Button type="text" size="small" aria-label="收起会话历史" onClick={() => setHistoryOpen(false)}>‹</Button>}>
+            <ul className="session-list">
+              {data.sessions.map((s) => (
+                <li key={s.id}>
+                  <button type="button" className={s.id === sessionId ? "session active" : "session"} onClick={() => setSessionId(s.id)}>
+                    <span>{s.title}</span>
+                    <span className="mono session-time">{s.updatedAt}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
       </div>
