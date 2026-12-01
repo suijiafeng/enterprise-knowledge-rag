@@ -5,6 +5,7 @@ import { type ApiClient, type Conversation, type HistoryMessage } from "../../ap
 import { clearPending, loadPending, recoveryAction } from "../../api/chatRecovery";
 import { streamAnswer } from "../../api/chatStream";
 import { AnswerText } from "./AnswerText";
+import { useCitationJump } from "./useCitationJump";
 import { FeedbackBar } from "./FeedbackBar";
 import { OutcomeNote } from "./outcome";
 import { EmptyState, ErrorState, LoadingList } from "../../components/StateViews";
@@ -21,7 +22,7 @@ function Sources({ citations, active }: { citations: Citation[]; active: number 
   return (
     <>
       {cited.map((c) => (
-        <div key={`${c.versionId}-${c.index}`} className={active === c.index ? "source-card active" : "source-card"}>
+        <div key={`${c.versionId}-${c.index}`} data-qa-citation={c.index} tabIndex={-1} className={active === c.index ? "source-card active" : "source-card"}>
           <div className="source-head">
             <span className="chunk-seq">#{c.index}</span>
             <span className="source-title">{c.title}</span>
@@ -41,6 +42,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [question, setQuestion] = useState("");
+  const { panel: sourcesPanel, jumpToCitation } = useCitationJump();
   const [active, setActive] = useState<number>();
   const notice = useNotice();
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
@@ -185,7 +187,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const citations = visibleCitations(running, stream.citations, selectedMessage);
 
   return (
-    <div className="page qa-page">
+    <div className="page qa-page qa-workbench">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">问答工作台</Typography.Title>
@@ -194,21 +196,6 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
       </div>
       {!modelEnabled && <Alert type="warning" showIcon className="scaffold-alert" title="服务端未配置对话模型" description="设置 ZHIKU_CHAT_PROVIDER=ollama 后重启服务。" />}
       <div className="qa-grid">
-        <Card size="small" title="会话历史">
-          <Button type="primary" block onClick={() => openConversation(undefined)}>+ 新会话</Button>
-          <ul className="session-list">
-            {conversations.map((c) => (
-              <li key={c.id}>
-                <button type="button" className={c.id === conversationId ? "session active" : "session"}
-                  onClick={() => openConversation(c.id)}>
-                  <span>{c.title}</span>
-                  <span className="mono session-time">{new Date(c.updatedAt).toLocaleString("zh-CN")}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
         <Card size="small" className="qa-main">
           <div className="qa-thread" ref={thread}>
           {historyLoading && <LoadingList rows={3} />}
@@ -230,7 +217,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <Alert type="warning" showIcon title="来源已撤回或变更，这条回答已隐藏" />
                 ) : (
                   <>
-                    <AnswerText text={m.answer ?? ""} citationCount={m.citations.length} activeIndex={m.id === selected ? active : undefined} onCite={setActive} />
+                    <AnswerText text={m.answer ?? ""} citationCount={m.citations.length} activeIndex={m.id === selected ? active : undefined} onCite={setActive} onOpenCitation={(index) => { if (!running) { setSelected(m.id); jumpToCitation(index); } }} />
                     <div className="answer-foot">
                       <Tag>{VALIDATED_NOTE}</Tag>
                       {m.support && <SupportTag support={m.support} />}
@@ -289,8 +276,23 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
           </div>
         </Card>
 
-        <Card size="small" title="引用来源">
-          <Sources citations={citations} active={active} />
+        <Card size="small" className="qa-sources-pane" title="引用来源">
+          <div ref={sourcesPanel}><Sources citations={citations} active={active} /></div>
+        </Card>
+
+        <Card size="small" className="qa-history-pane" title="会话历史">
+          <Button type="primary" block onClick={() => openConversation(undefined)}>+ 新会话</Button>
+          <ul className="session-list">
+            {conversations.map((c) => (
+              <li key={c.id}>
+                <button type="button" className={c.id === conversationId ? "session active" : "session"}
+                  onClick={() => openConversation(c.id)}>
+                  <span>{c.title}</span>
+                  <span className="mono session-time">{new Date(c.updatedAt).toLocaleString("zh-CN")}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </Card>
       </div>
     </div>

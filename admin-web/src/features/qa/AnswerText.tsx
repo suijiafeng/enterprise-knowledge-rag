@@ -6,11 +6,13 @@ export function AnswerText({
   citationCount,
   activeIndex,
   onCite,
+  onOpenCitation,
 }: {
   text: string;
   citationCount: number;
   activeIndex?: number | undefined;
   onCite: (index: number | undefined) => void;
+  onOpenCitation?: (index: number) => void;
 }) {
   const parts = text.split(/(\[\d+\])/u);
   return (
@@ -28,7 +30,7 @@ export function AnswerText({
             onMouseEnter={() => onCite(index)}
             onMouseLeave={() => onCite(undefined)}
             onFocus={() => onCite(index)}
-            onClick={() => onCite(index)}
+            onClick={() => { onCite(index); onOpenCitation?.(index); }}
           >
             [{index}]
           </button>

@@ -274,3 +274,35 @@ mark.eval-hit { background: #f0f2f5; color: inherit; box-shadow: inset 0 -1px 0 
 .temp-password .ant-typography code { font-size: 16px; letter-spacing: 1px; }
 .row-actions { justify-content: flex-end; }
 .account-menu { display: inline-flex; align-items: center; gap: 4px; }
+
+/* The workbench is one reading surface, not three competing card stacks. */
+.qa-workbench { --qa-line: #dae2ee; --qa-ink: #192942; --qa-muted: #55627a; --qa-accent: #264fae; }
+.qa-workbench .page-head { margin-bottom: 16px; }
+.qa-workbench .page-title.ant-typography { color: var(--qa-ink); font-size: 26px; font-weight: 730; }
+.qa-workbench .page-sub { color: var(--qa-muted); }
+.qa-workbench .qa-grid { grid-template-areas: "history thread sources"; gap: 0; overflow: hidden; background: #fff; border: 1px solid var(--qa-line); border-radius: 9px; }
+.qa-workbench .qa-grid.no-history { grid-template-areas: "thread sources"; }
+.qa-workbench .qa-grid.no-sources { grid-template-areas: "history thread"; }
+.qa-workbench .qa-grid.no-history.no-sources { grid-template-areas: "thread"; }
+.qa-workbench .qa-grid > .ant-card { border: 0; border-radius: 0; }
+.qa-workbench .qa-history-pane { grid-area: history; background: #f8faff; border-right: 1px solid var(--qa-line) !important; align-self: stretch; }
+.qa-workbench .qa-sources-pane { grid-area: sources; background: #f8faff; border-left: 1px solid var(--qa-line) !important; align-self: stretch; }
+.qa-workbench .qa-main { grid-area: thread; }
+.qa-workbench .qa-main > .ant-card-body { padding: 20px 24px; }
+.qa-workbench .qa-thread { padding-right: 8px; }
+.qa-workbench .bubble-user { margin: 0 0 16px; max-width: 100%; width: 100%; padding: 11px 13px; border-radius: 0 5px 5px 0; border-left: 3px solid var(--qa-accent); color: var(--qa-ink); font-weight: 620; }
+.qa-workbench .answer-text { font-size: 15px; line-height: 1.85; color: var(--qa-ink); white-space: pre-wrap; }
+.qa-workbench .state-label, .qa-workbench .session-time, .qa-workbench .answer-meta { color: var(--qa-muted); }
+.qa-workbench .source-card { scroll-margin: 12px; }
+.qa-workbench .source-card.active { padding-left: 8px; }
+.qa-workbench .source-card:focus-visible, .qa-workbench .cite-mark:focus-visible { outline: 2px solid var(--qa-accent); outline-offset: -2px; }
+@media (max-width: 1200px) {
+  .qa-workbench .qa-grid, .qa-workbench .qa-grid.no-history, .qa-workbench .qa-grid.no-sources { grid-template-areas: "thread" "sources" "history"; }
+  .qa-workbench .qa-grid.no-history.no-sources { grid-template-areas: "thread"; }
+  .qa-workbench .qa-grid.no-history { grid-template-areas: "thread" "sources"; }
+  .qa-workbench .qa-grid.no-sources { grid-template-areas: "thread" "history"; }
+  .qa-workbench.qa-page .qa-grid { overflow: visible; }
+  .qa-workbench .qa-main > .ant-card-body { padding: 15px; }
+  .qa-workbench .qa-history-pane, .qa-workbench .qa-sources-pane { border-left: 0 !important; border-right: 0 !important; border-top: 1px solid var(--qa-line) !important; }
+  .qa-workbench .qa-toggles { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+}
