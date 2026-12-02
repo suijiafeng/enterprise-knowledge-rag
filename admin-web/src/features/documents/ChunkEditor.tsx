@@ -70,7 +70,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
 
   return (
     <div className="chunk-editor">
-      <Typography.Text type="secondary" className="chunk-sub">{title} · 保存后重新生成这些切块的向量，并立即用于检索。原文文件不变，偏移仍指向原文字符区间。</Typography.Text>
+      <Typography.Text type="secondary" className="chunk-sub">{title} · 保存后更新检索，原文文件不变</Typography.Text>
       {error && <Alert type="error" showIcon title={error} className="modal-alert" />}
       {!chunks && !error && <EmptyState icon="doc" title="正在读取切块" description="只显示这个版本已经入库的切块。" />}
       {chunks?.length === 0 && <EmptyState icon="doc" title="还没有切块" description="上传内容并完成索引后才能编辑。" />}

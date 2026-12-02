@@ -12,7 +12,7 @@ export function ChunkPreview({ document }: { document: DocumentRow | undefined }
             {document.name} · 共 {document.chunkCount ?? 0} 块
           </Typography.Text>
           {document.status === "parsing" && <Empty description="解析中，暂无切块" />}
-          {document.status === "failed" && <Empty description="解析失败，暂无切块；失败原因展示待摄取任务实现" />}
+          {document.status === "failed" && <Empty description="解析失败，暂无切块" />}
           {document.chunks.map((c) => (
             <div key={c.seq} className="chunk">
               <div className="chunk-head">
@@ -22,9 +22,6 @@ export function ChunkPreview({ document }: { document: DocumentRow | undefined }
               <div className="chunk-text">{c.text}</div>
             </div>
           ))}
-          <div className="chunk-foot">
-            <Typography.Text type="secondary">切块策略：待确认（T3）。这里列出的就是该示例文档的全部切块。</Typography.Text>
-          </div>
         </>
       )}
     </Card>

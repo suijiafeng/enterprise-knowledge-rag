@@ -34,7 +34,7 @@ describe("admin shell", () => {
     expect(renderToStaticMarkup(pageFor("documents"))).toContain("员工手册 v3.2.pdf");
     expect(renderToStaticMarkup(pageFor("documents", { client }))).not.toContain("员工手册 v3.2.pdf");
     const live = renderToStaticMarkup(pageFor("documents", { client, kbId: "kb" }));
-    expect(live).toContain("已连接本地服务");
+    expect(live).toContain("单文件上限");
     expect(live).not.toContain("员工手册 v3.2.pdf");
   });
 

@@ -17,27 +17,26 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
 const score = (v: number | null) => (v === null ? "—" : v.toFixed(2));
 const usageLabel: Record<Candidate["usage"], string> = { cited: "引用", context: "入上下文", none: "—" };
 
-export function RetrievalDebugPage({ trace, live = false }: { trace: DebugTrace; live?: boolean }) {
+export function RetrievalDebugPage({ trace, live = false, embedded = false }: { trace: DebugTrace; live?: boolean; embedded?: boolean }) {
   return (
-    <div className="page">
-      <div className="page-head">
+    <div className={embedded ? "debug-results" : "page"}>
+      {!embedded && <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">检索调试</Typography.Title>
           <Typography.Text type="secondary" className="page-sub">
-            {live ? "实时轨迹" : "示例轨迹"} · 问题：「{trace.question}」 · trace_id {trace.traceId}
-            {live ? "" : " · 未连接本地服务"}
+            {live ? "实时轨迹" : "示例轨迹"}
           </Typography.Text>
         </div>
-      </div>
+      </div>}
 
       <Card
         size="small"
         className="debug-card"
-        title={<>RAG 链路 · 已运行阶段耗时 {seconds(totalElapsedMs(trace.stages))}</>}
+        title={<>检索链路 <span className="card-unit">{seconds(totalElapsedMs(trace.stages))}</span></>}
         extra={<span className="trace-pill mono">{trace.configVersion}</span>}
       >
         <div className="stage-context">
-          <span>原问题：{trace.question}</span>
+          <span>{trace.question}</span>
           <span>知识库：{trace.knowledgeBase}</span>
           <span>{trace.scopeVersion}</span>
         </div>
@@ -62,7 +61,7 @@ export function RetrievalDebugPage({ trace, live = false }: { trace: DebugTrace;
       <Card
         size="small"
         className="debug-card"
-        title={<>候选 Chunk 各阶段得分 <span className="card-unit">仅显示授权范围内候选；「引用」是回答用到的 chunk；跳过的阶段显示 —</span></>}
+        title="候选切块得分"
       >
         <Table
           size="small"
@@ -86,9 +85,15 @@ export function RetrievalDebugPage({ trace, live = false }: { trace: DebugTrace;
             },
           ]}
         />
+        <details className="help-disclosure">
+          <summary>得分说明</summary>
+          <p>仅显示授权范围内候选；「引用」表示回答使用的切块，跳过的阶段显示 —</p>
+        </details>
       </Card>
 
-      <Card size="small" className="debug-card" title="本次检索参数">
+      <details className="help-disclosure">
+        <summary>本次检索参数</summary>
+        <div className="card-unit mono">轨迹编号 {trace.traceId}</div>
         <dl className="param-grid">
           {trace.params.map((p) => (
             <div key={p.label} className="param-row">
@@ -97,7 +102,7 @@ export function RetrievalDebugPage({ trace, live = false }: { trace: DebugTrace;
             </div>
           ))}
         </dl>
-      </Card>
+      </details>
     </div>
   );
 }

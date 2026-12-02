@@ -35,7 +35,7 @@ export function DocumentsPage({ data }: { data: DocumentsData }) {
         <div>
           <Typography.Title level={3} className="page-title">文档管理</Typography.Title>
           <Typography.Text type="secondary" className="page-sub">
-            共 {counts.all} 个示例文档。示例模式不能上传。允许格式、单文件上限与样本准入待确认（D06 / T3）。
+            {counts.all} 个文档 · 示例模式不能上传
           </Typography.Text>
         </div>
       </div>

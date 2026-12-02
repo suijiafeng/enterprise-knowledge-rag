@@ -54,4 +54,12 @@ describe("retrieval debug page", () => {
   it("labels the trace as sample data", () => {
     expect(html).toContain("示例轨迹");
   });
+
+  it("keeps trace context without repeating the page heading when embedded", () => {
+    const embedded = renderToStaticMarkup(<RetrievalDebugPage trace={trace} live embedded />);
+    expect(embedded).not.toContain("<h3");
+    expect(embedded).toContain(trace.question);
+    expect(embedded).toContain(trace.traceId);
+    expect(embedded).toContain(trace.knowledgeBase);
+  });
 });

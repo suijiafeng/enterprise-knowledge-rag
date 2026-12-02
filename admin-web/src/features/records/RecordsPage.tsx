@@ -227,11 +227,10 @@ export function RecordsPage({ client, kbId }: { client: ApiClient | undefined; k
       </Modal>
       <div className="page-head">
         <div>
-          <Typography.Title level={3} className="page-title">问答记录与反馈</Typography.Title>
-          <Typography.Text type="secondary" className="page-sub">用户反馈驱动评测集持续更新 · 他人问答正文需诊断授权</Typography.Text>
+          <Typography.Title level={3} className="page-title">问答记录</Typography.Title>
         </div>
       </div>
-      {(!client || !kbId) && <Alert type="info" showIcon className="scaffold-alert" title="连接本地服务并选择知识库后查看问答记录" description="需要知识库运营角色。本页不展示虚构的用户或问答。" />}
+      {(!client || !kbId) && <EmptyState icon="chat" title="登录后查看问答记录" description="连接本地服务并选择知识库，需要知识库运营角色" />}
       {error && <Alert type="error" showIcon className="scaffold-alert" title={error} />}
       {client && kbId && (
         <Row gutter={[16, 16]}>
@@ -244,7 +243,7 @@ export function RecordsPage({ client, kbId }: { client: ApiClient | undefined; k
                 <EmptyState
                   icon="chat"
                   title={filter === "all" ? "暂无问答记录" : "没有符合筛选的记录"}
-                  description={filter === "all" ? "员工在问答工作台或挂件中提问后，记录会出现在这里。" : "当前筛选下没有记录。"}
+                  description={filter === "all" ? "提问后，记录会出现在这里" : "试试其他筛选条件"}
                   action={filter === "all" ? undefined : <Button size="small" onClick={() => setFilter("all")}>重置筛选</Button>}
                 />
               )}
@@ -260,7 +259,7 @@ export function RecordsPage({ client, kbId }: { client: ApiClient | undefined; k
                   <div className="metric-title">好评率</div>
                   <div className="metric-value">{praiseRate(data.stats)}</div>
                   <div className="card-unit">共 {data.stats.total} 条回答，{data.stats.unrated} 条未评价</div>
-                  <div className="metric-title reasons-title">点踩原因 Top 3</div>
+                  <div className="metric-title reasons-title">主要点踩原因</div>
                   {topReasons(data.stats.reasons).map((r) => (
                     <div key={r.key} className="reason-row">
                       <span>{REASON_LABEL[r.key]}</span>
@@ -272,14 +271,14 @@ export function RecordsPage({ client, kbId }: { client: ApiClient | undefined; k
                 </>
               )}
             </Card>
-            <Card size="small" className="side-card" title="反馈闭环">
+            <details className="help-disclosure">
+              <summary>反馈处理说明</summary>
               <ol className="proposal-list">
-                <li>员工在问答中点赞或点踩，点踩须选原因（已实现）。</li>
-                <li>运营在本页按状态和根因处理反馈（已实现）。</li>
-                <li>点踩记录加入评测候选，在评测中心补齐原文证据后批准（已实现）。</li>
-                <li>关闭须有依据：已解决须填修复方案并选一条在最近一次评测中全部证据被召回的用例；无需处理须填理由（已实现，仅验证检索）。</li>
+                <li>将点踩加入评测候选，在评测中心补齐证据后批准</li>
+                <li>标记已解决需填写修复方案，并选择在最近评测中证据全部召回的用例；这只验证检索，不代表回答正确</li>
+                <li>无需处理的反馈需填写理由</li>
               </ol>
-            </Card>
+            </details>
           </Col>
         </Row>
       )}

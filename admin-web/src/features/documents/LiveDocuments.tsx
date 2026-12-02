@@ -166,7 +166,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
         <div>
           <Typography.Title level={3} className="page-title">文档管理</Typography.Title>
           <Typography.Text type="secondary" className="page-sub">
-            已连接本地服务 · 格式 {status?.uploadFormats.join(" / ") ?? "—"} · 单文件上限 {status ? Math.round(status.maxUploadBytes / 1048576) : "—"} MB · 业务时区 {zone}
+            {docs ? `${docs.length} 个文档 · ` : ""}单文件上限 {status ? Math.round(status.maxUploadBytes / 1048576) : "—"} MB · 日期按 {zone}
           </Typography.Text>
         </div>
         <Button type="primary" onClick={() => setUpload({})}>上传文档</Button>
@@ -190,7 +190,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
         {docs === undefined && !loadError && <div className="state-pad"><LoadingList /></div>}
         {docs === undefined && loadError && <div className="state-pad"><ErrorState code="LOAD_FAILED" message={`文档列表读取失败：${loadError}`} onRetry={() => void load()} /></div>}
         {docs?.length === 0 && (
-          <EmptyState icon="doc" title="暂无文档" description={`点右上角「上传文档」选择 .md / .txt / .pdf / .docx；版本需${requireApproval ? "批准、" : ""}发布、处于有效期且索引就绪后才能用于问答。`}
+          <EmptyState icon="doc" title="暂无文档" description={`版本需${requireApproval ? "批准、" : ""}发布、处于有效期且索引就绪`}
             action={<Button type="primary" onClick={() => setUpload({})}>上传文档</Button>} />
         )}
         {docs && docs.length > 0 && <Table<DocumentInfo>

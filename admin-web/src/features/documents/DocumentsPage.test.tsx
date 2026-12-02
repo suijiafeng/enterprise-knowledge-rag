@@ -42,7 +42,7 @@ describe("documents page", () => {
     expect(html).not.toContain("选择文件");
     expect(html).not.toContain("50 MB");
     expect(html).not.toContain("512 tokens，重叠");
-    expect(html).toContain("待确认");
+    expect(html).not.toContain("D06 / T3");
   });
 
   it("labels the column as index status, separate from business effectivity", () => {

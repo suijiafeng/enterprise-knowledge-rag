@@ -78,16 +78,25 @@ export function CloseFeedbackModal({ status, messageId, feedbackVersion, handlin
             <Typography.Text type="secondary">
               须选择一条由本条反馈生成并已批准的评测用例，且它在本库最近一次评测运行中全部证据都被召回。这只验证检索，不证明回答正确。
             </Typography.Text>
-            <Select<string> placeholder="根因" aria-label="根因" {...(form.rootCause ? { value: form.rootCause } : {})} onChange={(rootCause) => edit({ rootCause })}
-              options={ROOT_CAUSES.map((c) => ({ value: c, label: c }))} />
-            <Select<string> placeholder={approved.length ? "验证用例" : "暂无由本条反馈生成并已批准的用例"} aria-label="验证用例" {...(form.caseId ? { value: form.caseId } : {})}
-              disabled={!approved.length} onChange={(caseId) => edit({ caseId })}
-              options={approved.map((c) => ({ value: c.id, label: c.question }))} />
+            <div>
+              <label htmlFor="feedback-root-cause">根因</label>
+              <Select<string> id="feedback-root-cause" placeholder="选择根因" aria-label="根因" {...(form.rootCause ? { value: form.rootCause } : {})} onChange={(rootCause) => edit({ rootCause })}
+                options={ROOT_CAUSES.map((c) => ({ value: c, label: c }))} />
+            </div>
+            <div>
+              <label htmlFor="feedback-verification">验证用例</label>
+              <Select<string> id="feedback-verification" placeholder={approved.length ? "选择用例" : "暂无由本条反馈生成并已批准的用例"} aria-label="验证用例" {...(form.caseId ? { value: form.caseId } : {})}
+                disabled={!approved.length} onChange={(caseId) => edit({ caseId })}
+                options={approved.map((c) => ({ value: c.id, label: c.question }))} />
+            </div>
           </>
         )}
-        <Input.TextArea rows={3} maxLength={1000} showCount aria-label={status === "resolved" ? "修复方案" : "不处理的理由"}
-          placeholder={status === "resolved" ? "修复方案，如：发布新版本并重建索引" : "不处理的理由，如：超出试点范围，已转人工渠道"}
-          value={form.resolution} onChange={(e) => edit({ resolution: e.target.value })} />
+        <div>
+          <label htmlFor="feedback-resolution">{status === "resolved" ? "修复方案" : "不处理的理由"}</label>
+          <Input.TextArea id="feedback-resolution" rows={3} maxLength={1000} showCount aria-label={status === "resolved" ? "修复方案" : "不处理的理由"}
+            placeholder={status === "resolved" ? "如：发布新版本并重建索引" : "如：超出试点范围，已转人工渠道"}
+            value={form.resolution} onChange={(e) => edit({ resolution: e.target.value })} />
+        </div>
         {error && <Alert type="error" showIcon title={error} />}
       </Space>
     </Modal>

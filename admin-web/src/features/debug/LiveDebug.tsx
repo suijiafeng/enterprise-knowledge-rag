@@ -1,4 +1,4 @@
-import { Button, Card, Input, InputNumber, Select, Space, Table, Tag } from "antd";
+import { Button, Card, Input, InputNumber, Select, Space, Table, Tag, Typography } from "antd";
 import { useNotice } from "../../notice";
 import { useEffect, useRef, useState } from "react";
 import { createRequestGate } from "../../api/requestGate";
@@ -65,7 +65,10 @@ export function LiveDebug({ client, kbId, kbName }: { client: ApiClient; kbId: s
   const trace = result && traceFromResult(result, kbName, "按当前授权实时计算");
   const rows = result && baseline ? compareRuns(baseline, result) : undefined;
   return (
-    <>
+    <div className="page">
+      <div className="page-head">
+        <Typography.Title level={3} className="page-title">检索调试</Typography.Title>
+      </div>
       <Card size="small" className="debug-card debug-query">
         <Space wrap>
           <Input className="debug-input" placeholder="输入要调试的问题" value={query} onChange={(e) => setQuery(e.target.value)}
@@ -76,7 +79,10 @@ export function LiveDebug({ client, kbId, kbName }: { client: ApiClient; kbId: s
           )}
           <Button type="primary" loading={busy} disabled={!query.trim()} onClick={() => void run()}>{result ? "再运行" : "运行检索"}</Button>
         </Space>
-        <div className="card-unit">再运行会生成新的轨迹，不覆盖上一次，也不改变或发布配置；只做检索，不调用对话模型，不产生模型费用。</div>
+        <details className="help-disclosure">
+          <summary>运行说明</summary>
+          <p>仅运行检索，不调用对话模型。每次生成独立轨迹，不修改配置</p>
+        </details>
       </Card>
       {rows && baseline && result && (
         <Card size="small" className="debug-card"
@@ -95,7 +101,7 @@ export function LiveDebug({ client, kbId, kbName }: { client: ApiClient; kbId: s
       {trace && trace.candidates.length === 0 && (
         <div className="debug-card"><EmptyState icon="search" title="无检索结果" description="没有符合授权与效力的切块：检查文档版本是否已发布、在生效期内且索引就绪。" /></div>
       )}
-      {trace ? <RetrievalDebugPage trace={trace} live /> : <div className="debug-card"><EmptyState icon="search" title="还没有运行检索" description="输入问题后运行，查看本次检索的各阶段与候选得分。" /></div>}
-    </>
+      {trace ? <RetrievalDebugPage trace={trace} live embedded /> : <div className="debug-card"><EmptyState icon="search" title="还没有运行检索" description="输入问题，查看检索阶段与候选得分" /></div>}
+    </div>
   );
 }

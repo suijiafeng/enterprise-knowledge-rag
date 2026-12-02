@@ -110,8 +110,8 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
             onChange={(v: string) => form.setFieldValue("versionLabel", nextVersionLabel(selectable.find((d) => d.id === v)))} />
         </Form.Item>
         {target === NEW && (
-          <Form.Item name="title" label="文档标题" rules={[{ max: 200 }]} extra="留空时用文件名">
-            <Input placeholder="如：年假办法" />
+          <Form.Item name="title" label="文档标题" rules={[{ max: 200 }]}>
+            <Input placeholder="留空使用文件名" />
           </Form.Item>
         )}
         <div className="form-row">
@@ -126,10 +126,10 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
           </Form.Item>
         </div>
         {requireApproval ? (
-          <Alert type="info" showIcon className="form-last" title="本部署要求审批：上传后需由有权限的人在文档列表里批准，再发布。" />
+          <Alert type="info" showIcon className="form-last" title="本部署要求审批：上传后需先批准，再发布" />
         ) : (
           <Form.Item name="publish" valuePropName="checked" className="form-last">
-            <Checkbox>上传后直接发布（索引就绪后即可用于问答）</Checkbox>
+            <Checkbox title="索引就绪后即可用于问答">上传后直接发布</Checkbox>
           </Form.Item>
         )}
       </Form>
