@@ -21,7 +21,8 @@ describe("live overview", () => {
   const data = overviewFromApi(api, "Asia/Shanghai", new Date("2026-10-14T06:30:00Z"));
 
   it("maps real counts and does not invent an evaluation metric", () => {
-    expect(data.metrics.map((m) => m.value)).toEqual(["2", "12", "4", "3/4 · 75.0%"]);
+    expect(data.metrics.map((m) => m.value)).toEqual(["2", "12", "4", "75.0%"]);
+    expect(data.metrics[3]!.delta).toBe("3/4 条好评 · 1 条点踩");
     expect(data.metrics[2]).toMatchObject({ delta: "昨日 6", trend: "down" });
     expect(data.metrics.map((m) => m.title)).not.toContain("回答率@5");
   });
@@ -34,10 +35,11 @@ describe("live overview", () => {
     expect(rows["最近同步"]).toBe("2026-10-14 13:00:00");
   });
 
-  it("keeps other people's questions hidden and labels the page as live", () => {
+  it("keeps other people's questions hidden and shows when the data was loaded", () => {
     expect(data.recentQuestions[1]!.question).toContain("正文不可见");
     const html = renderToStaticMarkup(<OverviewPage data={data} live onNewQuestion={() => {}} />);
-    expect(html).toContain("实时数据");
+    expect(html).toContain(`更新于 ${data.updatedAt}`);
+    expect(html).not.toContain("实时数据");
     expect(html).not.toContain("示例数据");
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*新建问答/s);
   });

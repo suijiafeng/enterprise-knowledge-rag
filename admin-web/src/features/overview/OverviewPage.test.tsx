@@ -16,9 +16,10 @@ describe("overview page", () => {
     expect(html).not.toContain("1024");
     expect(html).not.toContain("HNSW");
     expect(html).toContain("待确认");
+    expect(html).not.toContain("ADR-002");
   });
 
-  it("renders one bar per day with an accessible label", () => {
+  it("renders each daily observation with an accessible label", () => {
     const bars = html.match(/role="img"/g) ?? [];
     expect(bars).toHaveLength(overviewFixture.dailyQuestions.length);
   });

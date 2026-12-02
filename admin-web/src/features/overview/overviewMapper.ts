@@ -19,8 +19,8 @@ export function overviewFromApi(api: OverviewApi, zone: string, now: Date): Over
       { title: "索引向量", value: String(api.vectors), delta: `${api.chunks} 个切块`, trend: "none" },
       { title: "今日问答", value: String(api.questionsToday), delta: `昨日 ${api.questionsYesterday}`,
         trend: api.questionsToday === api.questionsYesterday ? "none" : api.questionsToday > api.questionsYesterday ? "up" : "down" },
-      { title: "好评率（近 7 天）", value: rated ? `${api.feedback.up}/${rated} · ${((api.feedback.up / rated) * 100).toFixed(1)}%` : "—",
-        delta: rated ? `${api.feedback.down} 条点踩` : "暂无评价", trend: "none" },
+      { title: "好评率（近 7 天）", value: rated ? `${((api.feedback.up / rated) * 100).toFixed(1)}%` : "—",
+        delta: rated ? `${api.feedback.up}/${rated} 条好评 · ${api.feedback.down} 条点踩` : "暂无评价", trend: "none" },
     ],
     dailyQuestions: api.daily.map((d) => ({ day: d.day.slice(5), count: d.count })),
     vectorStore: [
