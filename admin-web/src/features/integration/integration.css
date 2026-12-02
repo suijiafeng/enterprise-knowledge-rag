@@ -1,0 +1,9 @@
+.integration-theme {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--zk-secondary);
+  font-size: 13px;
+}

@@ -81,7 +81,10 @@ export function PublishedCard({ published, history, defaults }: {
           <div className="card-unit">{previous ? `上个版本 ${previous.version}：召回 K ${previous.retrievalK} · 入模证据 ${previous.contextChunks} 块` : "没有上个版本"}</div>
         </>
       )}
-      <div className="card-unit">影响范围：本知识库的新问答请求立即使用；进行中的请求保持原版本。不涉及重建索引，不产生模型费用。</div>
+      <details className="help-disclosure">
+        <summary>生效范围</summary>
+        <p>本知识库的新问答请求立即使用；进行中的请求保持原版本，不重建索引</p>
+      </details>
     </Card>
   );
 }
@@ -183,13 +186,22 @@ export function LiveConfig({ client, kbId }: { client: ApiClient; kbId: string }
             <InputNumber min={1} max={overview.defaults.maxContextChunks} addonBefore="入模证据块数" value={form.contextChunks} aria-label="入模证据块数"
               onChange={(v) => setForm({ ...form, contextChunks: v ?? 1 })} />
           </Space>
-          <Input maxLength={200} placeholder="人工渠道，如：人事服务台 8001（空则沿用部署配置）" value={form.handoffChannel} aria-label="人工渠道"
-            onChange={(e) => setForm({ ...form, handoffChannel: e.target.value })} />
-          <Input.TextArea rows={3} maxLength={1000} showCount placeholder="补充提示规则（追加在固定系统提示词之后，可空）" value={form.promptAddendum}
-            aria-label="补充提示规则" onChange={(e) => setForm({ ...form, promptAddendum: e.target.value })} />
-          <Input maxLength={500} placeholder="修改说明" value={form.note} aria-label="修改说明" onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          <div className="settings-field">
+            <label htmlFor="settings-handoff">人工渠道</label>
+            <Input id="settings-handoff" maxLength={200} placeholder="留空沿用部署配置" value={form.handoffChannel} aria-label="人工渠道"
+              onChange={(e) => setForm({ ...form, handoffChannel: e.target.value })} />
+          </div>
+          <div className="settings-field">
+            <label htmlFor="settings-prompt">补充提示规则 <span className="card-unit">选填</span></label>
+            <Input.TextArea id="settings-prompt" rows={3} maxLength={1000} showCount value={form.promptAddendum}
+              aria-label="补充提示规则" onChange={(e) => setForm({ ...form, promptAddendum: e.target.value })} />
+          </div>
+          <div className="settings-field">
+            <label htmlFor="settings-note">修改说明</label>
+            <Input id="settings-note" maxLength={500} value={form.note} aria-label="修改说明" onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          </div>
           <div className="card-unit">
-            {candidate ? validationLabel(candidate.validation) : "保存后可验证：验证会用候选的召回 K 做一次真实检索并运行检索评测，不调用对话模型。"}
+            {candidate ? validationLabel(candidate.validation) : "保存后验证检索，再发布"}
           </div>
           <Space wrap>
             <Button loading={busy} onClick={() => void act(() => client.saveConfigCandidate(kbId, candidateBody(form, revision)), "候选已保存，验证后才能发布")}>保存候选</Button>

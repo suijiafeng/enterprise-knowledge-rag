@@ -25,7 +25,7 @@ describe("users and permissions", () => {
 
   it("does not invent a user directory when disconnected", () => {
     const html = renderToStaticMarkup(<UsersPage client={undefined} />);
-    expect(html).toContain("身份提供方");
+    expect(html).toContain("需要 IT 管理员账号");
     expect(html).not.toContain("@corp.com");
     expect(html).not.toContain("邀请用户");
   });

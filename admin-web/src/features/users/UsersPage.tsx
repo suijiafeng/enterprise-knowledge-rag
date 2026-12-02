@@ -3,6 +3,7 @@ import { AccountsPanel } from "./AccountsPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type AdminKnowledgeBase, type ApiClient, type DirectoryUser, type Grant, type KbAction, type Me, type Role, type RolePolicy, type Rule } from "../../api/client";
 import { useNotice } from "../../notice";
+import { EmptyState, LoadingList } from "../../components/StateViews";
 
 const ROLE_LABEL: Record<Role, string> = { IT_ADMIN: "IT 管理员", KB_OPERATOR: "知识库运营", EMPLOYEE: "普通员工" };
 const ACTION_LABEL: Record<KbAction, string> = {
@@ -44,13 +45,14 @@ export function RoleMatrix({ policy }: { policy: RolePolicy }) {
 
 function Notes() {
   return (
-    <Card size="small" className="debug-card" title="说明">
+    <details className="help-disclosure">
+      <summary>授权规则</summary>
       <ul className="proposal-list">
-        <li>登录账号在「账号」页新建、停用或重置密码；新账号的显示名同时写入用户目录，可直接在这里搜索授权。目录里找不到的用户也可以粘贴用户 ID 授权。</li>
-        <li>角色在登录账号上配置、每次请求从服务端读取（降权立即生效），名称为 PRD 建议映射，待业务确认（D02）。"需显式授权"的操作目前一律拒绝。</li>
-        <li>授权与撤销在下一次请求立即生效，并写入审计日志；撤权后历史回答会按来源依赖隐藏。</li>
+        <li>按姓名、邮箱、部门搜索用户；目录中未找到时，可按用户 ID 授权</li>
+        <li>角色与知识库授权需同时满足；标为「需显式授权」的操作目前不开放</li>
+        <li>撤权从下一次请求生效，相关历史回答按来源权限隐藏</li>
       </ul>
-    </Card>
+    </details>
   );
 }
 
@@ -161,6 +163,7 @@ function Members({ client, kb, onChanged }: { client: ApiClient; kb: AdminKnowle
         size="small"
         rowKey="userId"
         pagination={false}
+        scroll={{ x: 600 }}
         loading={grants === undefined && !loadError}
         dataSource={grants ?? []}
         locale={{ emptyText: "暂无成员" }}
@@ -293,18 +296,18 @@ export function UsersPage({ client }: { client: ApiClient | undefined }) {
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">用户与权限</Typography.Title>
-          <Typography.Text type="secondary" className="page-sub">登录账号 · 知识库级授权 · 角色以服务端账号为准</Typography.Text>
         </div>
       </div>
-      {!client && <Alert type="info" showIcon className="scaffold-alert" title="登录后可管理授权" description="需要 IT 管理员账号。用户资料来自身份提供方，本页不展示虚构用户。" />}
+      {!client && <EmptyState icon="doc" title="登录后管理用户与权限" description="需要 IT 管理员账号" />}
       {error && <Alert type="error" showIcon className="scaffold-alert" title={`读取失败：${error}`} />}
+      {client && !me && !error && <LoadingList />}
       {client && me && !admin && <Alert type="warning" showIcon className="scaffold-alert" title="需要 IT 管理员角色才能管理授权" />}
       {admin && client ? (
         <Tabs className="users-tabs" defaultActiveKey="accounts" items={[
           { key: "accounts", label: "账号", children: <AccountsPanel client={client} selfId={me?.userId} /> },
           { key: "grants", label: "知识库授权", children: grants },
         ]} />
-      ) : grants}
+      ) : null}
     </div>
   );
 }

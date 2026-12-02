@@ -1,0 +1,31 @@
+.settings-page .param-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+}
+
+.settings-page .param-row .ant-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-model-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--zk-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .settings-page .param-row {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 12px;
+  }
+}
