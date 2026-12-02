@@ -59,8 +59,14 @@ export function ErrorState({ code, message, requestId, onRetry }: {
     <Alert
       type={transient ? "warning" : "error"}
       showIcon
-      title={`${errorTitle(code)}（${code}）`}
-      description={<>{message}{requestId && <div className="card-unit">请求编号 {requestId}</div>}</>}
+      title={errorTitle(code)}
+      description={<div className="error-copy">{message}
+        <details className="help-disclosure">
+          <summary>错误详情</summary>
+          <div className="mono">{code}</div>
+          {requestId && <div className="card-unit">请求编号 {requestId}</div>}
+        </details>
+      </div>}
       action={onRetry ? <Button size="small" onClick={onRetry}>重试</Button> : undefined}
     />
   );

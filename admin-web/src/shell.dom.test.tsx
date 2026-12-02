@@ -8,15 +8,17 @@ import { LAZY_ROUTES } from "./routes";
 afterEach(cleanup);
 
 describe("console shell", () => {
-  it("shows the dev notice as one small dismissible line", () => {
+  it("keeps environment guidance available without a permanent banner", () => {
     render(<DevBanner connected />);
     const note = screen.getByRole("note");
+    const disclosure = note.querySelector("summary");
+    expect(disclosure?.textContent).toBe("本地环境");
+    expect(note.tagName).toBe("DETAILS");
+    expect(note.hasAttribute("open")).toBe(false);
     expect(note.textContent).toContain("尚未接入生产服务");
     expect(note.textContent).toContain("请结合原文判断回答是否准确");
     expect(note.textContent).not.toContain("metadata-only");
     expect(document.querySelector(".ant-alert")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "关闭提示" }));
-    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("lazy-loads every navigation entry as its own route", () => {
@@ -35,7 +37,7 @@ describe("console shell", () => {
 });
 
 it("窄屏导航展示完整名称，选择菜单后关闭并回到内容顶部", async () => {
-  const { findByRole, findByText } = render(<App initialMode="sample" />);
+  const { findByRole } = render(<App initialMode="sample" />);
   const content = document.querySelector<HTMLElement>(".shell-content")!;
   content.scrollTop = 200;
   fireEvent.click(screen.getByRole("button", { name: "打开导航" }));
@@ -43,7 +45,7 @@ it("窄屏导航展示完整名称，选择菜单后关闭并回到内容顶部"
   expect(drawer.textContent).toContain("问答工作台");
   expect(drawer.textContent).toContain("问答记录");
   fireEvent.click(within(drawer).getByRole("menuitem", { name: "问答工作台" }));
-  await findByText("示例会话与离线回放。登录后连接本地服务提问。");
+  await findByRole("heading", { name: "问答工作台" });
   expect(screen.getByRole("button", { name: "打开导航" }).getAttribute("aria-expanded")).toBe("false");
   expect(content.scrollTop).toBe(0);
 });

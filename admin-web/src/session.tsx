@@ -1,4 +1,4 @@
-import { Button, Dropdown, Select, Space, Tag } from "antd";
+import { Button, Dropdown, Select, Space } from "antd";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, createAuthApi, createClient, type ApiClient, type AuthAccount, type Fetch, type KnowledgeBase, type Status, type TokenResponse } from "./api/client";
 
@@ -173,10 +173,10 @@ export function ConnectControl({ onLogin }: { onLogin: () => void }) {
     const forced = account?.mustChangePassword === true;
     const signOut = () => { logout(); onLogin(); };
     return (
-      <Space>
+      <Space className="connect-controls" wrap>
         <Dropdown trigger={["click"]} menu={{ items: [{ key: "password", label: "修改密码" }], onClick: () => setChanging(true) }}>
-          <Button size="small" type="text" className="account-menu" title={account?.username} aria-label="账号菜单">
-            {account ? (account.displayName ?? account.username) : "已登录"}
+          <Button size="small" type="text" className="account-menu" title={account ? `${account.displayName ?? account.username} · ${account.username}` : "已登录"} aria-label="账号菜单">
+            <span className="account-name">{account ? (account.displayName ?? account.username) : "已登录"}</span>
             <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
           </Button>
         </Dropdown>
@@ -201,7 +201,6 @@ export function ConnectControl({ onLogin }: { onLogin: () => void }) {
   }
   return (
     <>
-      <Tag>示例数据</Tag>
       <Button size="small" type="primary" onClick={onLogin}>登录</Button>
     </>
   );
