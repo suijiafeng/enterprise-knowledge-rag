@@ -26,8 +26,8 @@ describe("login page", () => {
     expect(html).toContain("以示例数据浏览");
   });
 
-  it("keeps the decoration out of the accessibility tree", () => {
-    expect(html).toMatch(/<div class="zk-sky" aria-hidden="true">/);
+  it("names the product while keeping the brand glyph out of the accessibility tree", () => {
+    expect(html).toContain("知库 RAG");
     expect(html).toMatch(/<svg class="zk-mark"[^>]*aria-hidden="true"/);
     expect(html).toContain('aria-label="显示密码"');
   });

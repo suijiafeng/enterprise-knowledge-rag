@@ -1,4 +1,4 @@
-/** 「知」字星座：矢 + 口 的笔画连成星座线，端点是星。坐标在 0–100 的方框里。 */
+/** 保留「知」字笔画，使用单色标志。 */
 const STROKES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[21, 8], [12, 27]],
   [[14, 25], [47, 25]],
@@ -10,18 +10,13 @@ const STROKES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[62, 75], [93, 75]],
 ];
 
-const POINTS = STROKES.flat().filter((p, i, all) => all.findIndex((q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <= 4) === i);
-
 export function BrandMark() {
   return (
     <svg className="zk-mark" viewBox="-4 -4 108 108" aria-hidden="true" focusable="false">
       <g className="zk-mark-lines">
         {STROKES.map((s, i) => (
-          <path key={i} d={"M" + s.map(([x, y]) => `${x} ${y}`).join(" L")} pathLength={1} style={{ animationDelay: `${(0.15 + i * 0.16).toFixed(2)}s` }} />
+          <path key={i} d={"M" + s.map(([x, y]) => `${x} ${y}`).join(" L")} />
         ))}
-      </g>
-      <g className="zk-mark-stars">
-        {POINTS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.1} style={{ animationDelay: `${(1.4 + i * 0.09).toFixed(2)}s` }} />)}
       </g>
     </svg>
   );

@@ -1,12 +1,9 @@
 import { Button, ConfigProvider, Input, type InputRef } from "antd";
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useNotice } from "../../notice";
 import type { LoginResult, SessionLost } from "../../session";
 import { BrandMark } from "./BrandMark";
 import "./login.css";
-
-/** 动态背景单独成块，登录表单先出现，背景随后淡入。 */
-const LoginBackdrop = lazy(() => import("./LoginBackdrop"));
 
 export interface DemoLogin { usernames: string[]; password: string }
 
@@ -41,7 +38,7 @@ const EyeIcon = ({ open }: { open: boolean }) => (
 );
 
 const LOGIN_THEME = {
-  token: { colorPrimary: "#3b54e6", colorInfo: "#3b54e6", colorLink: "#3b54e6", borderRadius: 9, controlHeight: 42, controlHeightLG: 44, colorBorder: "#d8dcea", colorTextPlaceholder: "#a6acc0" },
+  token: { colorPrimary: "#2f5bd3", colorInfo: "#2f5bd3", colorLink: "#2f5bd3", borderRadius: 8, controlHeight: 44, controlHeightLG: 44, colorBorder: "#e2e5e9", colorTextPlaceholder: "#667085" },
 };
 
 /**
@@ -122,14 +119,18 @@ export function LoginPage({ onLogin, onBrowseSamples, demo, sessionLost = false,
   return (
     <ConfigProvider theme={LOGIN_THEME} button={{ autoInsertSpace: false }}>
       <div className="zk-login">
-        <div className="zk-sky" aria-hidden="true" />
-        <Suspense fallback={null}><LoginBackdrop /></Suspense>
+        <section className="zk-login-intro" aria-label="知库 RAG">
+          <div className="zk-login-brand"><BrandMark /><div><b>知库 RAG</b><span>企业知识库</span></div></div>
+          <div className="zk-login-intro-copy">
+            <h2>查制度，<br />看依据</h2>
+            <p>在授权范围内检索，结合来源阅读回答</p>
+          </div>
+        </section>
         <main className="zk-login-stage">
-          <BrandMark />
-          <div className="zk-login-brand"><b>知库</b><span>企业制度知识库 · 每句回答都有出处</span></div>
+          <div className="zk-login-center">
           <section className="zk-login-card" aria-labelledby="zk-login-title">
             <h1 id="zk-login-title">登录管理控制台</h1>
-            <p className="zk-login-sub">使用 IT 管理员分配的账号；可查阅的知识库以授权为准。</p>
+            <p className="zk-login-sub">使用 IT 管理员分配的账号</p>
             <form onSubmit={(e) => { e.preventDefault(); void login(); }} noValidate>
               <label className="zk-label" htmlFor="login-username">用户名</label>
               <Input id="login-username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={64}
@@ -146,8 +147,7 @@ export function LoginPage({ onLogin, onBrowseSamples, demo, sessionLost = false,
                 )} />
               {caps && <div className="zk-caps" role="status">大写锁定已开启</div>}
               <div className="zk-login-row">
-                <span title="登录状态由服务端维持，可随时退出">登录状态保留 7 天</span>
-                <span className="zk-hint" title="系统不发送邮件；密码由 IT 管理员在「用户与权限」中重置">密码由 IT 管理员重置</span>
+                <span>密码由 IT 管理员重置</span>
               </div>
               <Button ref={submitRef} type="primary" htmlType="submit" block size="large" loading={busy} disabled={!ready} className="zk-submit">
                 {wait > 0 ? `${wait} 秒后可重试` : "登录"}
@@ -170,15 +170,14 @@ export function LoginPage({ onLogin, onBrowseSamples, demo, sessionLost = false,
                       </button>
                     );
                   })}
-                  <div className="zk-demo-pw">点一行同时填入用户名和密码（<span className="mono">{demo.password}</span>），再按「登录」。</div>
                 </div>
               </details>
             )}
           </section>
-          <div className="zk-login-points"><span>授权范围内检索</span><span>逐句引用条款</span><span>只答生效版本</span></div>
           <button type="button" className="zk-samples" onClick={onBrowseSamples}>以示例数据浏览 →</button>
+          </div>
+          <footer className="zk-login-foot">示例内容均为虚构</footer>
         </main>
-        <footer className="zk-login-foot">© 2026 知库 · 页面中的人物与制度均为虚构示例</footer>
       </div>
     </ConfigProvider>
   );
