@@ -1,6 +1,6 @@
 # 知库问答挂件（Widget）
 
-独立 ESM + TypeScript 类型包，可嵌入宿主页面：悬浮按钮与问答面板、流式回答、引用展开、赞踩反馈、主题色与手机全屏。包含契约类型、SSE 文本分帧器、streamChat 与 rateMessage 客户端。对话只保存在组件内存中；不做引用语义验证，不接生产 IdP（令牌由宿主后端换取短期挂件令牌）。
+独立 ESM + TypeScript 类型包，可嵌入宿主页面：悬浮按钮与问答面板、流式回答、来源批注、赞踩反馈、主题色与手机全屏。包含契约类型、SSE 文本分帧器、streamChat 与 rateMessage 客户端。对话只保存在组件内存中；不做引用语义验证，不接生产 IdP（令牌由宿主后端换取短期挂件令牌）。
 
 ## 验收与构建
 
@@ -59,9 +59,11 @@ createSseParser 仅解析 event/data 分帧，输出字符串；不会执行 HTM
 - 只有先 validated 后 done 才算 complete；error、取消、协议违规、流提前结束（`STREAM_INCOMPLETE`）都丢弃回答。onEvent 收到的 draft 是临时内容，结果不是 complete 时调用方必须丢弃。
 - 不自动重发 POST，避免重复计费。每次提问带上 clientRequestId；断线后查询该编号，不重新提交问题。
 
-ZhikuWidget 按设计稿第 12 页实现：右下角悬浮按钮，展开为 380×620 面板（手机全屏）；问候语与快捷问题；回答中的 [n] 点击展开来源卡；赞/踩（踩需选原因）通过 rateMessage 同步到管理端"问答记录"；themeColor 只接受 #rgb/#rrggbb，否则回退 #2f5bd3。样式以内嵌 <style> 提供，所有选择器以 .zhiku- 开头，不影响宿主页面。会话只保存在组件内存中。不提供匿名提问（首版采用受控身份）。
+ZhikuWidget：右下角悬浮按钮，展开为 400×640 面板（手机全屏）；空会话显示简短提示与快捷问题，开始提问后收起提示；回答中的 [n] 点击展开来源卡；赞/踩（踩需选原因）通过 rateMessage 同步到管理端"问答记录"；themeColor 只接受 #rgb/#rrggbb，否则回退 #2f5bd3。样式以内嵌 <style> 提供，所有选择器以 .zhiku- 开头，不影响宿主页面。会话只保存在组件内存中。不提供匿名提问（首版采用受控身份）。
 
-ZhikuWidget 使用 streamChat：发送时才调用 getAccessToken，流式把 draft 追加到当前回答，只有 complete 才保留回答和来源；取消或失败即丢弃当前草稿。组件不写 localStorage、Cookie 或令牌。sessionStorage 只保存待确认的 requestId 和问题；刷新后先 GET 原请求，查到可见回答就显示一次。
+ZhikuWidget 使用 streamChat：发送时才调用 getAccessToken，流式把 draft 追加到当前回答，只有 complete 才保留回答和来源；取消或失败即丢弃当前草稿。组件不写 localStorage、Cookie 或令牌。sessionStorage 只保存待确认的 requestId 和问题；刷新后先 GET 原请求，查到可见回答就显示一次。恢复的回答标记为“来源暂不可展开”，不会补造引用；新生成回答仍可展开已经核对的来源信息。
+
+打开面板后聚焦问题框，关闭后返回悬浮入口。手机全屏时键盘焦点在面板内循环，关闭按钮为 44×44；桌面可以继续访问宿主页面。在面板内按 Esc 可关闭。生成时，输入栏的发送位置显示“停止生成”，向上阅读长回答也能中止。
 
 ## 宿主接入
 

@@ -12,11 +12,11 @@
   <tr>
     <td width="400" valign="top">
       <img src="docs/screenshots/overview.png" width="400" alt="知识库总览">
-      <br>总览：指标带，以及带周末低谷的 7 日问答量
+      <br>总览：四项核心指标与 7 日问答趋势
     </td>
     <td width="400" valign="top">
       <img src="docs/screenshots/qa.png" width="400" alt="问答工作台">
-      <br>问答：回答只带来源，示例模式不能发送
+      <br>问答：阅读回答、核对来源；示例模式不能发送
     </td>
   </tr>
   <tr>
@@ -26,10 +26,12 @@
     </td>
     <td width="400" valign="top">
       <img src="docs/screenshots/mobile.png" width="400" alt="窄屏总览">
-      <br>窄屏：核心指标收成两列
+      <br>窄屏：指标收为两列，七天趋势完整显示
     </td>
   </tr>
 </table>
+
+界面改造的逐页分析、交互修复与验收记录见 [docs/ui-redesign.md](docs/ui-redesign.md)。
 
 ## 已实现
 
