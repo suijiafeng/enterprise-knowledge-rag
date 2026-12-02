@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient, Conversation, HistoryMessage } from "../../api/client";
 import { savePending } from "../../api/chatRecovery";
@@ -40,6 +40,63 @@ describe("question composer", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(client.raw).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the stop control in the composer while an answer is generating", async () => {
+    render(<LiveQa client={clientWith()} kbId="kb" modelEnabled />);
+    fireEvent.change(screen.getByLabelText("问题输入"), { target: { value: "虚构问题" } });
+    fireEvent.keyDown(screen.getByLabelText("问题输入"), { key: "Enter" });
+
+    const stop = await screen.findByRole("button", { name: "停止生成" });
+    expect(stop.closest(".composer")).not.toBeNull();
+    fireEvent.click(stop);
+    expect(await screen.findByText("已停止生成，未完成的回答已丢弃")).toBeTruthy();
+    expect((screen.getByLabelText("问题输入") as HTMLTextAreaElement).disabled).toBe(false);
+  });
+
+  it("preserves reading position during a stream and resumes following at the bottom or on a new question", async () => {
+    let push!: (text: string) => void;
+    let seq = 0;
+    const raw = vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (text) => controller.enqueue(new TextEncoder().encode(`event: draft\ndata: ${JSON.stringify({ text, seq: ++seq })}\n\n`));
+      },
+    }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    render(<LiveQa client={clientWith({ raw })} kbId="kb" modelEnabled />);
+    const thread = document.querySelector<HTMLElement>(".qa-thread")!;
+    Object.defineProperty(thread, "scrollHeight", { value: 1000 });
+    Object.defineProperty(thread, "clientHeight", { value: 200 });
+    const scroll = vi.spyOn(thread, "scrollTo");
+    fireEvent.change(screen.getByLabelText("问题输入"), { target: { value: "虚构问题" } });
+    fireEvent.keyDown(screen.getByLabelText("问题输入"), { key: "Enter" });
+    await waitFor(() => expect(raw).toHaveBeenCalledTimes(1));
+    act(() => push("第一段"));
+    await screen.findByText(/第一段/);
+
+    thread.scrollTop = 100;
+    fireEvent.scroll(thread);
+    scroll.mockClear();
+    act(() => push("第二段"));
+    await screen.findByText(/第二段/);
+    expect(scroll).not.toHaveBeenCalled();
+
+    thread.scrollTop = 790;
+    fireEvent.scroll(thread);
+    act(() => push("第三段"));
+    await screen.findByText(/第三段/);
+    expect(scroll).toHaveBeenCalled();
+
+    thread.scrollTop = 100;
+    fireEvent.scroll(thread);
+    fireEvent.click(screen.getByRole("button", { name: "停止生成" }));
+    await screen.findByText("已停止生成，未完成的回答已丢弃");
+    scroll.mockClear();
+    fireEvent.change(screen.getByLabelText("问题输入"), { target: { value: "新的虚构问题" } });
+    fireEvent.keyDown(screen.getByLabelText("问题输入"), { key: "Enter" });
+    await waitFor(() => expect(raw).toHaveBeenCalledTimes(2));
+    act(() => push("新回答"));
+    await screen.findByText(/新回答/);
+    expect(scroll).toHaveBeenCalled();
   });
 });
 
@@ -150,10 +207,14 @@ describe("request recovery", () => {
     })} kbId="kb" modelEnabled />);
     fireEvent.click(await screen.findByText("虚构会话"));
     await screen.findByText("中性回答");
+    const thread = document.querySelector<HTMLElement>(".qa-thread")!;
+    Object.defineProperty(thread, "scrollHeight", { value: 5000 });
+    const scroll = vi.spyOn(thread, "scrollTo");
     fireEvent.click(screen.getByRole("button", { name: "更早的问答" }));
     expect(await screen.findByText("更早的回答")).toBeTruthy();
     expect(screen.getByText("中性回答")).toBeTruthy();
     expect(messagePage).toHaveBeenLastCalledWith("conv", { limit: 2, before: "cursor-1" });
+    expect(scroll).toHaveBeenLastCalledWith({ top: 0 });
   });
 });
 
@@ -199,7 +260,7 @@ describe("refusals and cited sources", () => {
     expect(await screen.findByText("被引用的资料")).toBeTruthy();
     expect(screen.queryByText("未引用的资料")).toBeNull();
     expect(screen.getByText("#2")).toBeTruthy();
-    expect(screen.getByText(/引用核对：1\/1 句/)).toBeTruthy();
+    expect(screen.getByText(/原文匹配 1\/1 句/)).toBeTruthy();
   });
 });
 

@@ -16,7 +16,7 @@ describe("qa workbench", () => {
   it("does not render a composer while chat is unavailable", () => {
     expect(html).not.toMatch(/<textarea/);
     expect(html).not.toMatch(/>发\s*送</);
-    expect(html).toContain("问答服务未接入");
+    expect(html).toContain("登录后可提问");
   });
 
   it("does not claim a model or retrieval strategy pending ADR-002 and T4", () => {
@@ -31,7 +31,8 @@ describe("qa workbench", () => {
 
   it("offers an offline replay for the actual preset question", () => {
     expect(html).toContain("离线回放");
-    expect(html).toContain(`aria-label="体验示例问题：${qaFixture.sample.question}"`);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain(`aria-label="体验示例问题：${qaFixture.sample.question}"`);
     expect(html).not.toContain("SSE 契约");
   });
 });

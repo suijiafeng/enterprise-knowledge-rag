@@ -11,21 +11,22 @@ import { OutcomeNote } from "./outcome";
 import { EmptyState, ErrorState, LoadingList } from "../../components/StateViews";
 import { chatReducer, citedSources, createRequestGate, initialChatState, visibleCitations, type Citation } from "./chatState";
 import { NoEvidenceAnswer, SupportTag } from "./NoEvidenceAnswer";
+import "./workbench.css";
 
 const VALIDATED_NOTE = "来源信息检查通过，请核对内容";
 const HISTORY_PAGE = 2;
 
 function Sources({ citations, active }: { citations: Citation[]; active: number | undefined }) {
-  if (citations.length === 0) return <Typography.Text type="secondary">选择一条回答查看来源。</Typography.Text>;
+  if (citations.length === 0) return <Typography.Text type="secondary">选择回答查看来源</Typography.Text>;
   const cited = citedSources(citations);
-  if (cited.length === 0) return <Typography.Text type="secondary">这条回答没有引用来源。</Typography.Text>;
+  if (cited.length === 0) return <Typography.Text type="secondary">此回答无引用来源</Typography.Text>;
   return (
     <>
       {cited.map((c) => (
         <div key={`${c.versionId}-${c.index}`} data-qa-citation={c.index} tabIndex={-1} className={active === c.index ? "source-card active" : "source-card"}>
           <div className="source-head">
             <span className="chunk-seq">#{c.index}</span>
-            <span className="source-title">{c.title}</span>
+            <span className="source-title" title={c.title}>{c.title}</span>
           </div>
           <div className="chunk-text">{c.excerpt}</div>
         </div>
@@ -46,6 +47,8 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [active, setActive] = useState<number>();
   const notice = useNotice();
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const showEarlier = useRef(false);
+  const followBottom = useRef(true);
   const [stream, dispatch] = useReducer(chatReducer, initialChatState);
   const abort = useRef<AbortController>(undefined);
   const gate = useRef(createRequestGate());
@@ -54,6 +57,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const leave = useCallback(() => {
     abort.current?.abort();
     gate.current.invalidate();
+    followBottom.current = true;
     dispatch({ type: "reset" });
   }, []);
 
@@ -79,6 +83,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
       if (client.messagePage) {
         const page = await client.messagePage(id, { limit: HISTORY_PAGE, ...(before ? { before } : {}) });
         if (!loads.current.isCurrent(g)) return;
+        showEarlier.current = Boolean(before);
         setHistory((current) => before ? [...page.items, ...current] : page.items);
         setOlderCursor(page.nextCursor);
         if (!before) setSelected(page.items.at(-1)?.id);
@@ -155,6 +160,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const send = async (text: string) => {
     const q = text.trim();
     if (!q || running || historyLoading) return;
+    followBottom.current = true;
     setQuestion("");
     abort.current = new AbortController();
     const generation = gate.current.next();
@@ -176,12 +182,52 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
     dispatch({ type: "cancel" });
   };
 
-  // 新消息或流式内容到达时滚到最新一条；输入框固定在底部。
+  // 窄屏使用外层滚动区；切换会话与结束生成后也保持回答和输入区可见。
   const thread = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLDivElement>(null);
+  const scrollPosition = useCallback(() => {
+    const el = thread.current;
+    if (!el) return undefined;
+    const viewport = el.closest<HTMLElement>(".shell-content");
+    if (viewport && window.getComputedStyle(el).overflowY === "visible" && composer.current) {
+      const number = (value: string) => Number.parseFloat(value) || 0;
+      const viewStyle = window.getComputedStyle(viewport);
+      const inputStyle = window.getComputedStyle(composer.current);
+      const bodyStyle = window.getComputedStyle(el.parentElement!);
+      const space = composer.current.offsetHeight + number(inputStyle.marginTop)
+        + number(bodyStyle.paddingBottom) + number(viewStyle.paddingBottom);
+      const rect = el.getBoundingClientRect(), view = viewport.getBoundingClientRect();
+      return { scroller: viewport,
+        first: Math.max(0, viewport.scrollTop + rect.top - view.top - number(viewStyle.paddingTop)),
+        latest: Math.max(0, viewport.scrollTop + rect.bottom - view.bottom + space) };
+    }
+    return { scroller: el, first: 0, latest: Math.max(0, el.scrollHeight - el.clientHeight) };
+  }, []);
+
   useEffect(() => {
     const el = thread.current;
-    if (el && typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight });
-  }, [history, stream.text, stream.status]);
+    const viewport = el?.closest<HTMLElement>(".shell-content");
+    const onScroll = (event: Event) => {
+      const position = scrollPosition();
+      if (position && event.currentTarget === position.scroller) {
+        followBottom.current = Math.abs(position.latest - position.scroller.scrollTop) < 48;
+      }
+    };
+    el?.addEventListener("scroll", onScroll, { passive: true });
+    viewport?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el?.removeEventListener("scroll", onScroll);
+      viewport?.removeEventListener("scroll", onScroll);
+    };
+  }, [scrollPosition]);
+
+  useEffect(() => {
+    const fromStart = showEarlier.current;
+    showEarlier.current = false;
+    if (running && !followBottom.current && !fromStart) return;
+    const position = scrollPosition();
+    position?.scroller.scrollTo?.({ top: fromStart ? position.first : position.latest });
+  }, [history, stream.text, stream.status, running, scrollPosition]);
 
   const selectedMessage = history.find((m) => m.id === selected);
   const citations = visibleCitations(running, stream.citations, selectedMessage);
@@ -191,16 +237,15 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">问答工作台</Typography.Title>
-          <Typography.Text type="secondary" className="page-sub">已连接本地服务 · 回答只依据当前授权且生效的版本</Typography.Text>
         </div>
       </div>
-      {!modelEnabled && <Alert type="warning" showIcon className="scaffold-alert" title="服务端未配置对话模型" description="设置 ZHIKU_CHAT_PROVIDER=ollama 后重启服务。" />}
+      {!modelEnabled && <Alert type="warning" showIcon className="scaffold-alert" title="对话模型未启用" description="请联系管理员配置模型后再提问" />}
       <div className="qa-grid">
         <Card size="small" className="qa-main">
           <div className="qa-thread" ref={thread}>
           {historyLoading && <LoadingList rows={3} />}
           {!historyLoading && history.length === 0 && stream.status === "idle" && (
-            <EmptyState icon="chat" title="暂无问答记录" description="输入问题开始提问；回答只依据当前授权且生效的版本。" />
+            <EmptyState icon="chat" title="暂无问答记录" description="输入问题，查找有权访问的生效资料" />
           )}
           {olderCursor && conversationId && (
             <Button block className="older-history" onClick={() => void loadHistory(conversationId, olderCursor)}>更早的问答</Button>
@@ -219,7 +264,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <>
                     <AnswerText text={m.answer ?? ""} citationCount={m.citations.length} activeIndex={m.id === selected ? active : undefined} onCite={setActive} onOpenCitation={(index) => { if (!running) { setSelected(m.id); jumpToCitation(index); } }} />
                     <div className="answer-foot">
-                      <Tag>{VALIDATED_NOTE}</Tag>
+                      <span className="qa-validation">{VALIDATED_NOTE}</span>
                       {m.support && <SupportTag support={m.support} />}
                       {m.stale && <Tag color="orange">所依据版本已不是当前生效版本</Tag>}
                     </div>
@@ -244,7 +289,6 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                 {running && (
                   <>
                     <p className="answer-text">{stream.text || "正在检索与生成…"}<span className="caret" aria-hidden="true" /></p>
-                    <Button className="stop-btn" onClick={stop}>■ 停止生成</Button>
                   </>
                 )}
                 {stream.status === "cancelled" && <Alert type="info" showIcon title="已停止生成，未完成的回答已丢弃" />}
@@ -259,9 +303,9 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
             </>
           )}
           </div>
-          <div className="composer">
+          <div className="composer" ref={composer}>
             <Input.TextArea rows={3} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000}
-              placeholder={modelEnabled ? "输入问题…（Enter 发送，Shift+Enter 换行）" : "对话模型未配置"} disabled={!modelEnabled || running || historyLoading}
+              placeholder={modelEnabled ? "输入问题，查找知识库资料" : "对话模型未启用"} disabled={!modelEnabled || running || historyLoading}
               aria-label="问题输入"
               onKeyDown={(e) => {
                 // 输入法组字时的 Enter 只用于确认候选词
@@ -270,8 +314,9 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                 void send(question);
               }} />
             <div className="composer-foot">
-              <span>混合检索 · 相关性门槛 · 重排 · 引用核对</span>
-              <Button type="primary" disabled={!modelEnabled || running || historyLoading || !question.trim()} onClick={() => void send(question)}>发送</Button>
+              <span className="composer-shortcuts"><kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</span>
+              {running ? <Button className="stop-btn" onClick={stop}>停止生成</Button>
+                : <Button type="primary" disabled={!modelEnabled || historyLoading || !question.trim()} onClick={() => void send(question)}>发送</Button>}
             </div>
           </div>
         </Card>
@@ -281,7 +326,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         </Card>
 
         <Card size="small" className="qa-history-pane" title="会话历史">
-          <Button type="primary" block onClick={() => openConversation(undefined)}>+ 新会话</Button>
+          <Button block onClick={() => openConversation(undefined)}>新会话</Button>
           <ul className="session-list">
             {conversations.map((c) => (
               <li key={c.id}>

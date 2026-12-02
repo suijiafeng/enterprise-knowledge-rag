@@ -36,9 +36,9 @@ export function FeedbackBar({ current, onSubmit }: {
     <div className="feedback-bar" onClick={(e) => e.stopPropagation()}>
       <Space size={4}>
         <Button size="small" type={current?.rating === "up" ? "primary" : "default"} aria-pressed={current?.rating === "up"}
-          loading={busy && !picking} onClick={() => void submit({ rating: "up" })}>👍 赞</Button>
+          loading={busy && !picking} onClick={() => void submit({ rating: "up" })}>赞</Button>
         <Button size="small" type={current?.rating === "down" ? "primary" : "default"} danger={current?.rating === "down"}
-          aria-pressed={current?.rating === "down"} onClick={() => setPicking((p) => !p)}>👎 踩</Button>
+          aria-pressed={current?.rating === "down"} onClick={() => setPicking((p) => !p)}>踩</Button>
         {current?.rating === "down" && current.reason && <Typography.Text type="secondary">{REASON_LABEL[current.reason]}</Typography.Text>}
       </Space>
       {picking && (

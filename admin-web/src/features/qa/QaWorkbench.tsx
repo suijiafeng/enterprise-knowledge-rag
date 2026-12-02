@@ -1,27 +1,20 @@
-import { Alert, Button, Card, Progress, Tag, Typography } from "antd";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { Alert, Button, Card, Typography } from "antd";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { AnswerText } from "./AnswerText";
 import { useCitationJump } from "./useCitationJump";
-import { chatReducer, initialChatState, type Citation } from "./chatState";
+import { chatReducer, initialChatState } from "./chatState";
 import type { QaData } from "./fixtures";
+import "./workbench.css";
 
 const VALIDATED_NOTE = "来源信息检查通过，请核对内容";
 const REPLAY_STEP_MS = 180;
-
-function CitationChips({ citations }: { citations: Citation[] }) {
-  return (
-    <div className="cite-chips">
-      {citations.map((c, i) => (
-        <span key={i} className="cite-chip">[{i + 1}] {c.title}</span>
-      ))}
-    </div>
-  );
-}
 
 export function QaWorkbench({ data }: { data: QaData }) {
   const [sessionId, setSessionId] = useState(data.sessions[0]?.id);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const replayId = useId();
   const { panel: sourcesPanel, jumpToCitation } = useCitationJump();
   const revealCitation = (index: number) => {
     setSourcesOpen(true);
@@ -54,16 +47,17 @@ export function QaWorkbench({ data }: { data: QaData }) {
   const cols = ["qa-grid", historyOpen ? "" : "no-history", sourcesOpen ? "" : "no-sources"].join(" ");
 
   return (
-    <div className="page qa-workbench">
+    <div className="page qa-page qa-workbench qa-sample">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">问答工作台</Typography.Title>
-          <Typography.Text type="secondary" className="page-sub">示例会话与离线回放。登录后连接本地服务提问。</Typography.Text>
+          <Typography.Text type="secondary" className="page-sub">示例会话</Typography.Text>
         </div>
       </div>
 
       <div className={cols}>
         <Card size="small" className="qa-main">
+          <div className="qa-thread">
           <div className="qa-toggles">
             {!historyOpen && <Button size="small" onClick={() => setHistoryOpen(true)}>› 会话历史</Button>}
             {!sourcesOpen && <Button size="small" onClick={() => setSourcesOpen(true)}>检索来源 ‹</Button>}
@@ -71,42 +65,34 @@ export function QaWorkbench({ data }: { data: QaData }) {
           {isSample ? (
             <>
               <div className="bubble-user">{data.sample.question}</div>
-              <div className="state-label">完成态 · 示例</div>
               <div className="answer-card">
                 <div className="answer-head">
-                  <div>
-                    <div className="answer-name">知库助手</div>
-                    <div className="answer-meta">示例回答</div>
-                  </div>
+                  <div className="answer-name">知库助手</div>
                 </div>
                 <AnswerText text={data.sample.answer} citationCount={data.sample.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
-                <CitationChips citations={data.sample.citations} />
                 <div className="answer-foot">
-                  <Tag>{VALIDATED_NOTE}</Tag>
-                  <span>离线示例</span>
+                  <span className="qa-validation">{VALIDATED_NOTE}</span>
                 </div>
               </div>
             </>
           ) : (
-            <Typography.Paragraph type="secondary" className="qa-empty">示例会话无内容。</Typography.Paragraph>
+            <Typography.Paragraph type="secondary" className="qa-empty">此示例暂无问答</Typography.Paragraph>
           )}
 
-          <div className="state-label">
-            离线回放 · 点选示例问题，体验回答逐步生成
-          </div>
-          <div className="replay-card">
+          <Button type="text" size="small" className="qa-replay-toggle" aria-expanded={replayOpen}
+            aria-controls={replayId} onClick={() => setReplayOpen((open) => !open)}>离线回放</Button>
+          {replayOpen && <div id={replayId} className="replay-card">
             {stream.status === "idle" && <Button aria-label={`体验示例问题：${data.sample.question}`} onClick={replay}>{data.sample.question}</Button>}
             {running && (
               <>
                 <p className="answer-text">{stream.text || "正在生成回答…"}<span className="caret" aria-hidden="true" /></p>
-                <Button className="stop-btn" onClick={stop}>■ 停止生成</Button>
+                <Button className="stop-btn" onClick={stop}>停止生成</Button>
               </>
             )}
             {stream.status === "complete" && (
               <>
                 <AnswerText text={stream.text} citationCount={stream.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
-                <CitationChips citations={stream.citations} />
-                <Tag>{VALIDATED_NOTE}</Tag>
+                <span className="qa-validation">{VALIDATED_NOTE}</span>
                 <Button size="small" onClick={replay}>再次回放</Button>
               </>
             )}
@@ -116,28 +102,25 @@ export function QaWorkbench({ data }: { data: QaData }) {
             {stream.status === "failed" && (
               <Alert type="error" showIcon title={`生成失败（${stream.error?.code ?? "UNKNOWN"}），回答已丢弃`} action={<Button size="small" onClick={replay}>再次回放</Button>} />
             )}
+          </div>}
           </div>
-
-          <Typography.Paragraph type="secondary" className="page-sub">
-            问答服务未接入此离线示例。登录后可在工作台输入问题，例如：{data.quickQuestions.join("、")}。
-          </Typography.Paragraph>
+          <div className="qa-sample-foot">登录后可提问</div>
         </Card>
 
         {sourcesOpen && (
-          <Card size="small" className="qa-sources-pane" title="检索来源 · 示例" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
+          <Card size="small" className="qa-sources-pane" title="检索来源" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
             <div ref={sourcesPanel}>
               {data.sources.map((s, i) => (
                 <div key={s.chunk} data-qa-citation={i + 1} tabIndex={-1} className={active === i + 1 ? "source-card active" : "source-card"}>
                   <div className="source-head">
                     <span className="chunk-seq">#{i + 1}</span>
-                    <span className="source-title">{s.title} · chunk {s.chunk}</span>
-                  </div>
-                  <div className="source-sim">
-                    <span>相似度</span>
-                    <Progress percent={Math.round(s.similarity * 100)} showInfo={false} size="small" />
-                    <span className="mono">{s.similarity.toFixed(2)}</span>
+                    <span className="source-title" title={s.title}>{s.title}</span>
                   </div>
                   <div className="chunk-text">{s.excerpt}</div>
+                  <details className="source-detail">
+                    <summary>检索详情</summary>
+                    <span>片段 {s.chunk} · 相似度 {s.similarity.toFixed(2)}</span>
+                  </details>
                 </div>
               ))}
             </div>
