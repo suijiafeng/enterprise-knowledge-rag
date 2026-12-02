@@ -16,10 +16,91 @@ function pendingStream(signal: AbortSignal | null | undefined) {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("widget keyboard focus", () => {
+  function viewport(mobile: boolean) {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+  }
+
+  it("focuses the question on open and returns to the launcher after Escape or close", () => {
+    viewport(false);
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" />);
+    const launcher = screen.getByRole("button", { name: "打开知库问答" });
+    launcher.focus();
+    fireEvent.click(launcher);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "问题" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "打开知库问答" }));
+    fireEvent.click(document.activeElement!);
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "打开知库问答" }));
+  });
+
+  it("keeps Tab navigation inside the mobile full-screen panel", () => {
+    viewport(true);
+    render(<><button>宿主操作</button><ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen /></>);
+    expect(screen.getByRole("dialog").getAttribute("aria-modal")).toBe("true");
+    const close = screen.getByRole("button", { name: "关闭" });
+    const question = screen.getByRole("textbox", { name: "问题" });
+    close.focus();
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(question);
+    fireEvent.change(question, { target: { value: "虚构问题" } });
+    const send = screen.getByRole("button", { name: "发送" });
+    send.focus();
+    fireEvent.keyDown(send, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("leaves desktop host keyboard navigation available", () => {
+    viewport(false);
+    render(<><button>宿主操作</button><ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen /></>);
+    expect(screen.getByRole("dialog").getAttribute("aria-modal")).toBeNull();
+    const question = screen.getByRole("textbox", { name: "问题" });
+    question.focus();
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    fireEvent(question, tab);
+    expect(tab.defaultPrevented).toBe(false);
+    const host = screen.getByRole("button", { name: "宿主操作" });
+    host.focus();
+    fireEvent.keyDown(host, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+  });
 });
 
 describe("widget composer", () => {
+  it("keeps stop in the composer and discards the draft when it is pressed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => pendingStream(init.signal)));
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    fireEvent.change(screen.getByRole("textbox", { name: "问题" }), { target: { value: "虚构长问题" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText("年假");
+    const stop = screen.getByRole("button", { name: "停止生成" });
+    expect(stop.closest("form")?.className).toBe("zhiku-form");
+    expect(screen.queryByRole("button", { name: "发送" })).toBeNull();
+    fireEvent.click(stop);
+    await screen.findByText("已停止，未完成的回答已丢弃。");
+    expect(screen.queryByText("年假")).toBeNull();
+    expect(screen.getByRole("button", { name: "发送" })).toBeTruthy();
+  });
+
+  it("clears the introductory copy once a conversation starts", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => pendingStream(init.signal)));
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen greeting="查询制度与流程" />);
+    expect(screen.getByText("查询制度与流程")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("问题"), { target: { value: "虚构问题" } });
+    fireEvent.click(screen.getByText("发送"));
+    await screen.findByText("年假");
+    expect(screen.queryByText("查询制度与流程")).toBeNull();
+  });
+
   it("does not send while an input method is composing, and sends on a plain Enter", async () => {
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) => pendingStream(init.signal));
     vi.stubGlobal("fetch", fetchMock);
@@ -34,6 +115,33 @@ describe("widget composer", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  });
+});
+
+describe("widget answer provenance", () => {
+  it("explains that recovered answers cannot expand their sources", async () => {
+    sessionStorage.setItem("zhiku.widget.pending", JSON.stringify({ requestId: "fictional-r1", kbId: "kb-a", question: "虚构问题" }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: "complete", answer: "已保存的虚构回答。[1]", messageId: "fictional-m1" }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    await screen.findByText("已保存的虚构回答。[1]");
+    expect(screen.getByText("已恢复回答，来源暂不可展开")).toBeTruthy();
+    expect(screen.queryByText("来源信息检查通过，请核对内容")).toBeNull();
+    expect(screen.queryByRole("button", { name: "来源 1" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith("/api/chat/requests/fictional-r1", expect.objectContaining({ method: "GET" }));
+  });
+
+  it("keeps the metadata-only notice for a newly completed answer", async () => {
+    const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    const answer = sse("draft", { text: "新生成的虚构回答", seq: 1 }) + sse("validated", { citations: [], validation: "metadata-only" }) + sse("done", { status: "complete" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(answer, { status: 200, headers: { "Content-Type": "text/event-stream" } })));
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    fireEvent.change(screen.getByRole("textbox", { name: "问题" }), { target: { value: "虚构问题" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await screen.findByText("来源信息检查通过，请核对内容");
+    expect(screen.queryByText("已恢复回答，来源暂不可展开")).toBeNull();
   });
 });
 

@@ -20,6 +20,7 @@ export interface ZhikuWidgetProps {
 }
 
 const DEFAULT_THEME = "#2f5bd3";
+const MOBILE_QUERY = "(max-width: 480px)";
 const REASONS: { key: FeedbackReason; label: string }[] = [
   { key: "WRONG", label: "答错了" },
   { key: "MISSING", label: "没答到" },
@@ -37,6 +38,7 @@ type Turn = {
   state: "running" | "complete" | "refused" | "failed" | "cancelled";
   text: string;
   citations: Citation[];
+  recovered?: boolean;
   error?: string | undefined;
   messageId?: string;
   rating?: "up" | "down";
@@ -59,11 +61,11 @@ function AnswerBody({ turn, open, onToggle }: { turn: Turn; open: number | undef
       </div>
       {source && (
         <div className="zhiku-source">
-          <strong>[{open}] {source.title}</strong>
-          {source.excerpt}
+          <strong><span className="zhiku-source-index">[{open}]</span> {source.title}</strong>
+          <p>{source.excerpt}</p>
         </div>
       )}
-      <p className="zhiku-note">来源信息检查通过，请核对内容</p>
+      <p className="zhiku-note">{turn.recovered && turn.citations.length === 0 ? "已恢复回答，来源暂不可展开" : "来源信息检查通过，请核对内容"}</p>
     </>
   );
 }
@@ -73,10 +75,31 @@ function AnswerBody({ turn, open, onToggle }: { turn: Turn; open: number | undef
  * 错误和取消会丢弃回答。会话只保存在组件内存中。
  */
 export function ZhikuWidget({
-  endpoint, knowledgeBaseId, getAccessToken, title = "知库问答", subtitle = "知识库助手", themeColor,
-  greeting = "你好，我是知识库助手，可以问我公司制度、流程相关问题。", quickQuestions = [], defaultOpen = false,
+  endpoint, knowledgeBaseId, getAccessToken, title = "知库问答", subtitle = "", themeColor,
+  greeting = "查询制度与流程", quickQuestions = [], defaultOpen = false,
 }: ZhikuWidgetProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const [fullScreen, setFullScreen] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const questionInput = useRef<HTMLTextAreaElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const viewport = window.matchMedia(MOBILE_QUERY);
+    const update = (event: MediaQueryListEvent) => setFullScreen(event.matches);
+    setFullScreen(viewport.matches);
+    viewport.addEventListener("change", update);
+    return () => viewport.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (open && (!wasOpen.current || (fullScreen && !panel.current?.contains(document.activeElement)))) {
+      const target = questionInput.current?.disabled ? panel.current?.querySelector<HTMLButtonElement>(".zhiku-close") : questionInput.current;
+      target?.focus({ preventScroll: true });
+    } else if (!open && wasOpen.current) {
+      launcher.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open, fullScreen]);
   // 一次性提示（反馈成功 / 失败）：面板顶部浮出，几秒后自动消失，与管理端的 message 一致。
   const [toast, setToast] = useState<{ text: string; kind: "ok" | "error" }>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -86,13 +109,30 @@ export function ZhikuWidget({
     toastTimer.current = setTimeout(() => setToast(undefined), kind === "error" ? 4000 : 2500);
   };
   useEffect(() => () => clearTimeout(toastTimer.current), []);
-  // Esc 关闭面板，和右上角的关闭按钮等效。
+  // 手机全屏时限制焦点；桌面允许继续使用宿主页面。
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      const inside = panel.current?.contains(document.activeElement) ?? false;
+      if (e.key === "Escape" && (inside || fullScreen)) {
+        e.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (!fullScreen || e.key !== "Tab") return;
+      const controls = panel.current?.querySelectorAll<HTMLElement>("button:not([disabled]), textarea:not([disabled])");
+      const first = controls?.[0], last = controls?.[controls.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, fullScreen]);
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [expanded, setExpanded] = useState<{ turn: number; n: number }>();
@@ -133,6 +173,7 @@ export function ZhikuWidget({
           state: "complete",
           text: view.answer ?? "",
           citations: [],
+          recovered: true,
           ...(view.messageId ? { messageId: view.messageId } : {}),
         }]);
       }).catch(() => undefined);
@@ -203,19 +244,19 @@ export function ZhikuWidget({
     <div className="zhiku-root" style={style}>
       <style>{WIDGET_CSS}</style>
       {!open && (
-        <button type="button" className="zhiku-launcher" aria-label="打开知库问答" onClick={() => setOpen(true)}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <button ref={launcher} type="button" className="zhiku-launcher" aria-label="打开知库问答" onClick={() => setOpen(true)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M7 18l-3 3V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7z" />
           </svg>
         </button>
       )}
       {open && (
-        <section className="zhiku-panel" role="dialog" aria-label={title}>
+        <section ref={panel} className="zhiku-panel" role="dialog" aria-label={title} aria-modal={fullScreen || undefined}>
           <header className="zhiku-header">
             <span className="zhiku-logo" aria-hidden="true">知</span>
             <div>
               <h2>{title}</h2>
-              <p>{subtitle}</p>
+              {subtitle && <p>{subtitle}</p>}
             </div>
             <button type="button" className="zhiku-close" aria-label="关闭" onClick={() => setOpen(false)}>×</button>
           </header>
@@ -224,7 +265,7 @@ export function ZhikuWidget({
             const el = e.currentTarget;
             followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
           }}>
-            <div className="zhiku-bot">{greeting}</div>
+            {turns.length === 0 && <p className="zhiku-intro">{greeting}</p>}
             {turns.length === 0 && quickQuestions.length > 0 && (
               <div className="zhiku-quick">
                 {quickQuestions.map((q) => <button key={q} type="button" className="zhiku-chip" onClick={() => void ask(q)}>{q}</button>)}
@@ -234,19 +275,14 @@ export function ZhikuWidget({
               <Fragment key={t.id}>
                 <div className="zhiku-user">{t.question}</div>
                 <div className="zhiku-bot" role={t.state === "running" ? "status" : undefined} aria-live="polite">
-                  {t.state === "running" && (
-                    <>
-                      <div>{t.text || "正在检索与生成…"}</div>
-                      <button type="button" className="zhiku-stop" onClick={() => controller.current?.abort()}>停止生成</button>
-                    </>
-                  )}
+                  {t.state === "running" && <div>{t.text || "正在检索与生成…"}</div>}
                   {t.state === "complete" && (
                     <>
                       <AnswerBody turn={t} open={expanded?.turn === t.id ? expanded.n : undefined}
                         onToggle={(n) => setExpanded((cur) => (cur?.turn === t.id && cur.n === n ? undefined : { turn: t.id, n }))} />
                       {t.messageId && (
                         <div className="zhiku-feedback">
-                          <span>这个回答有帮助吗？</span>
+                          <span>有帮助吗？</span>
                           <button type="button" aria-pressed={t.rating === "up"} onClick={() => void rate(t, "up")}>赞</button>
                           <button type="button" aria-pressed={t.rating === "down"} onClick={() => update(t.id, { picking: !t.picking })}>踩</button>
                           {t.picking && REASONS.map((r) => (
@@ -264,7 +300,7 @@ export function ZhikuWidget({
             ))}
           </div>
           <form className="zhiku-form" onSubmit={submit}>
-            <textarea value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} rows={2} aria-label="问题"
+            <textarea ref={questionInput} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} rows={2} aria-label="问题"
               placeholder="输入问题…" disabled={running}
               onKeyDown={(e) => {
                 // 输入法组字时的 Enter 只用于确认候选词
@@ -272,7 +308,9 @@ export function ZhikuWidget({
                 e.preventDefault();
                 void ask(question);
               }} />
-            <button type="submit" className="zhiku-send" disabled={running || !question.trim()}>发送</button>
+            {running
+              ? <button type="button" className="zhiku-stop" onClick={() => controller.current?.abort()}>停止生成</button>
+              : <button type="submit" className="zhiku-send" disabled={!question.trim()}>发送</button>}
           </form>
         </section>
       )}

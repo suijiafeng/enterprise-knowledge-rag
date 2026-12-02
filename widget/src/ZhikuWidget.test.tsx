@@ -15,7 +15,7 @@ describe("widget", () => {
     const html = renderToStaticMarkup(
       <ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-1" defaultOpen quickQuestions={["年假有几天?", "报销流程"]} />,
     );
-    expect(html).toContain("你好");
+    expect(html).toContain("查询制度与流程");
     expect(html).toContain("年假有几天?");
     expect(html).toContain("<textarea");
     expect(html).toContain('aria-label="关闭"');
