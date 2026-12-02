@@ -6,6 +6,7 @@ import { createRequestGate } from "../../api/requestGate";
 import { ApiError, type ApiClient, type DocumentInfo, type EvalCase, type EvalResult, type EvalSummary, type EvidenceInput, type CaseDetails } from "../../api/client";
 import { EmptyState, ErrorState, LoadingList } from "../../components/StateViews";
 import { EvalPanel } from "./EvalPanel";
+import "./evaluation.css";
 
 const LABEL: Record<EvalCase["label"], string> = { answerable: "可回答", clarify: "应澄清", handoff: "应转人工" };
 const pct = (n: number, d: number) => (d ? ` · ${((n / d) * 100).toFixed(1)}%` : "");
@@ -24,11 +25,11 @@ export function metricCards(summary: EvalSummary | undefined, k: number) {
     { title: `Hit@${k}（片段完整覆盖）`, value: `${summary.hit.num}/${summary.hit.den}`, sub: pct(summary.hit.num, summary.hit.den).slice(3) || "—" },
     { title: `Recall@${k}（片段）`, value: `${summary.recall.num}/${summary.recall.den}`,
       sub: summary.recallMacro == null ? "—" : `宏平均 ${(summary.recallMacro * 100).toFixed(1)}%` },
-    { title: "MRR", value: summary.mrr == null ? "—" : summary.mrr.toFixed(3), sub: "第一处相交切块的倒数名次" },
+    { title: "MRR", value: summary.mrr == null ? "—" : summary.mrr.toFixed(3), sub: "首个相交切块的倒数排名" },
     { title: "检索 P50 / P95", value: retrieval, sub: summary.p50E2eMs == null && summary.p95E2eMs == null ? "未测端到端延迟" : `端到端 ${summary.p50E2eMs ?? "—"} / ${summary.p95E2eMs ?? "—"} ms` },
     { title: "忠实度 / 相关性", value: judged, sub: summary.judged ? `已评审 ${summary.judged} 题` : "本次未评审" },
     { title: "未计入分母", value: String(summary.prepFailed + (summary.sourceUnavailable ?? 0)),
-      sub: `准备失败 ${summary.prepFailed}（无法映射到当前索引）· 来源失效 ${summary.sourceUnavailable ?? 0}（已撤回、删除或不在有效期）` },
+      sub: `准备失败 ${summary.prepFailed} · 来源失效 ${summary.sourceUnavailable ?? 0}` },
   ];
 }
 
@@ -86,7 +87,7 @@ export function detailsBody(v: DetailsInput): CaseDetails {
 }
 
 export function CaseList({ cases, onApprove, onEdit }: { cases: EvalCase[]; onApprove: (c: EvalCase) => void; onEdit: (c: EvalCase) => void }) {
-  if (cases.length === 0) return <EmptyState icon="chart" title="暂无评测用例" description="新建用例，或在问答记录中把点踩加入评测候选。" />;
+  if (cases.length === 0) return <EmptyState icon="chart" title="暂无评测用例" description="新建用例，或从点踩记录加入候选" />;
   return (
     <ul className="session-list">
       {cases.map((c) => {
@@ -182,9 +183,15 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
     <div className="eval-form">
       {initialQuestion === undefined && (
         <>
-          <Input placeholder="问题" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} aria-label="评测问题" />
-          <Select<EvalCase["label"]> value={label} onChange={setLabel} aria-label="标签"
-            options={(Object.keys(LABEL) as EvalCase["label"][]).map((k) => ({ value: k, label: LABEL[k] }))} />
+          <div className="eval-form-field">
+            <label htmlFor="evaluation-question">评测问题</label>
+            <Input id="evaluation-question" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} aria-label="评测问题" />
+          </div>
+          <div className="eval-form-field">
+            <label htmlFor="evaluation-kind">预期行为</label>
+            <Select<EvalCase["label"]> id="evaluation-kind" value={label} onChange={setLabel} aria-label="标签"
+              options={(Object.keys(LABEL) as EvalCase["label"][]).map((k) => ({ value: k, label: LABEL[k] }))} />
+          </div>
         </>
       )}
       {evidence.map((e, i) => (
@@ -194,7 +201,9 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
             onChange={(v) => update(e.key, { versionId: v })} aria-label={`证据版本 ${i + 1}`} value={e.versionId || null} />
           <Input.TextArea rows={2} maxLength={2000} disabled={submitting} placeholder="粘贴原文摘录" value={e.quote}
             onChange={(event) => update(e.key, { quote: event.target.value })} aria-label={`原文摘录 ${i + 1}`} />
-          <InputNumber min={1} precision={0} disabled={submitting} placeholder="重复摘录选第几处；未改条目保留原位置" value={e.occurrence ?? null}
+          <label className="eval-evidence-location">
+            <span>重复摘录位置 <span className="card-unit">选填</span></span>
+            <InputNumber min={1} precision={0} disabled={submitting} placeholder="原文中第几处" value={e.occurrence ?? null}
             onChange={(v) => {
               if (v !== null) update(e.key, { occurrence: v });
               else setEvidence((rows) => rows.map((row) => {
@@ -202,7 +211,9 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
                 const { occurrence: _occurrence, startOffset: _offset, ...rest } = row;
                 return rest;
               }));
-            }} aria-label={`第几处 ${i + 1}`} />
+            }} aria-label={`第几处 ${i + 1}`} aria-describedby={`evidence-location-note-${e.key}`} />
+            <span id={`evidence-location-note-${e.key}`} className="card-unit">重复摘录时填写；未改条目保留原位置</span>
+          </label>
           <Button size="small" disabled={submitting} aria-label={`删除证据 ${i + 1}`}
             onClick={() => setEvidence((rows) => rows.filter((row) => row.key !== e.key))}>删除此证据</Button>
         </div>
@@ -211,17 +222,29 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
         const key = nextKey.current++;
         setEvidence((rows) => [...rows, { key, versionId: "", quote: "" }]);
       }}>新增证据</Button>
-      <Typography.Text type="secondary">最多 10 条；保存会更新完整证据列表，删除条目须明确操作。</Typography.Text>
+      <Typography.Text type="secondary">最多 10 条证据</Typography.Text>
       {formError && <Alert type="error" title={formError} />}
-      <Input.TextArea rows={2} maxLength={2000} placeholder="参考答案" value={details.expectedAnswer} aria-label="参考答案"
-        onChange={(e) => setDetails({ ...details, expectedAnswer: e.target.value })} />
-      <Input.TextArea rows={2} placeholder="必要事实，每行一条（最多 10 条）" value={details.facts} aria-label="必要事实"
-        onChange={(e) => setDetails({ ...details, facts: e.target.value })} />
-      <Input placeholder="适用对象（可空），如：正式员工" maxLength={200} value={details.appliesTo} aria-label="适用对象"
-        onChange={(e) => setDetails({ ...details, appliesTo: e.target.value })} />
-      <DatePicker showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" placeholder="查询时点（可空，默认运行时刻）" aria-label="查询时点（可空，默认运行时刻）"
-        value={details.queryAt ? dayjs(details.queryAt) : null}
-        onChange={(v) => setDetails({ ...details, queryAt: v ? v.format("YYYY-MM-DDTHH:mm") : "" })} />
+      <div className="eval-form-field">
+        <label htmlFor="evaluation-answer">参考答案</label>
+        <Input.TextArea id="evaluation-answer" rows={2} maxLength={2000} value={details.expectedAnswer} aria-label="参考答案"
+          onChange={(e) => setDetails({ ...details, expectedAnswer: e.target.value })} />
+      </div>
+      <div className="eval-form-field">
+        <label htmlFor="evaluation-facts">必要事实</label>
+        <Input.TextArea id="evaluation-facts" rows={2} placeholder="每行一条，最多 10 条" value={details.facts} aria-label="必要事实"
+          onChange={(e) => setDetails({ ...details, facts: e.target.value })} />
+      </div>
+      <div className="eval-form-field">
+        <label htmlFor="evaluation-applies">适用对象 <span className="card-unit">选填</span></label>
+        <Input id="evaluation-applies" placeholder="如：正式员工" maxLength={200} value={details.appliesTo} aria-label="适用对象"
+          onChange={(e) => setDetails({ ...details, appliesTo: e.target.value })} />
+      </div>
+      <div className="eval-form-field">
+        <label htmlFor="evaluation-time">查询时点 <span className="card-unit">选填</span></label>
+        <DatePicker id="evaluation-time" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" placeholder="默认运行时刻" aria-label="查询时点（可空，默认运行时刻）"
+          value={details.queryAt ? dayjs(details.queryAt) : null}
+          onChange={(v) => setDetails({ ...details, queryAt: v ? v.format("YYYY-MM-DDTHH:mm") : "" })} />
+      </div>
       <Space>
         <Button type="primary" size="small" loading={submitting}
           disabled={submitting || !question.trim() || invalid || (!initial && label === "answerable" && evidence.length === 0)}
@@ -284,18 +307,17 @@ export function LiveEvaluation({ client, kbId }: { client: ApiClient; kbId: stri
   const example = cases?.some((item) => item.source.startsWith("example:")) ?? false;
 
   return (
-    <div className="page">
+    <div className="page evaluation-page">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">评测中心</Typography.Title>
           <Typography.Text type="secondary" className="page-sub">
             {cases ? `${cases.length} 个用例 · ${cases.filter((c) => c.status === "approved").length} 个已批准` : "加载中"}
-            · 图表只使用已保存的评测运行
           </Typography.Text>
         </div>
       </div>
       {error && <div className="scaffold-alert"><ErrorState code={error.code} message={`用例读取失败：${error.message}`} requestId={error.requestId} onRetry={() => void load()} /></div>}
-      {example && <Alert type="warning" showIcon className="scaffold-alert" title="当前知识库含示例评测集" description="来源以 example: 开头的用例是虚构示例，不是业务数据。" />}
+      {example && <Alert type="warning" showIcon className="scaffold-alert" title="含虚构示例用例，不代表业务评测结果" />}
       <EvalPanel client={client} kbId={kbId} cases={cases ?? []} refreshKey={panelKey} />
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>

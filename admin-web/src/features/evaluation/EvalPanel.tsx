@@ -120,13 +120,16 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
             options={[{ value: "", label: "有模型则用 LLM 评审" }, { value: "llm", label: "LLM 评审" }, { value: "simulated", label: "模拟评审（词面）" }]} />
           <Button type="primary" loading={busy} onClick={() => void execute()}>运行评测</Button>
         </div>
-        <div className="card-unit">
-          切块 {settings ? `${settings.chunkStrategy} ${settings.chunkMaxChars}/${settings.chunkOverlap}` : "读取中"} · 重排 {settings?.rerank ?? "字符二元组 BM25 与向量分加权"}
-          {settings ? ` · 对话模型 ${settings.chatConfigured ? settings.chatModel : "未配置"}` : ""}
-        </div>
+        <details className="help-disclosure">
+          <summary>运行环境</summary>
+          <div>
+            切块 {settings ? `${settings.chunkStrategy} ${settings.chunkMaxChars}/${settings.chunkOverlap}` : "读取中"} · 重排 {settings?.rerank ?? "字符二元组 BM25 与向量分加权"}
+            {settings ? ` · 对话模型 ${settings.chatConfigured ? settings.chatModel : "未配置"}` : ""}
+          </div>
+        </details>
       </Card>
 
-      {!selected && <EmptyState icon="chart" title="尚无评测运行" description="批准用例后运行评测。图表只显示已经保存的运行，没有运行时不画指标。" />}
+      {!selected && <EmptyState icon="chart" title="尚无评测运行" description="批准用例后运行评测" />}
 
       {selected && (
         <>
@@ -151,8 +154,8 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
         </>
       )}
 
-      <Card size="small" className="side-card" title="运行列表">
-        {runs.length === 0 ? <EmptyState icon="chart" title="还没有运行" description="每次运行单独保存，可在下面选择两次对比。" /> : (
+      {runs.length > 0 && (
+        <Card size="small" className="side-card" title="运行列表">
           <Table<EvalRun> size="small" rowKey="id" pagination={false} dataSource={runs} scroll={{ x: 860 }}
             rowClassName={(run) => run.id === selectedId ? "row-selected" : ""}
             onRow={(run) => ({ onClick: () => setSelectedId(run.id) })}
@@ -168,12 +171,12 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
               { title: "忠实度", key: "faith", className: "mono", render: (_, run) => decimal(run.summary.faithfulness) },
               { title: "P95", key: "p95", className: "mono", render: (_, run) => run.summary.p95Ms == null ? "—" : `${run.summary.p95Ms}` },
             ]} />
-        )}
-      </Card>
+        </Card>
+      )}
 
-      <Card size="small" className="side-card" title="两次运行对比">
+      {runs.length > 0 && <Card size="small" className="side-card" title="两次运行对比">
         {runs.length < 2 || !selected || !compared || selected.id === compared.id ? (
-          <EmptyState icon="chart" title="需要两次不同的运行" description="选择左右两次已经保存的运行。没有第二组结果时，这里不补数字。" />
+          <EmptyState icon="chart" title="需要两次不同的运行" description="选择两次已保存的运行进行对比" />
         ) : (
           <>
             <Space wrap className="eval-toolbar">
@@ -182,7 +185,7 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
               <Select aria-label="对比右侧运行" value={compared.id} onChange={setCompareId} style={{ minWidth: 220 }}
                 options={runs.map((run) => ({ value: run.id, label: `K=${run.k} · ${formatInstant(run.createdAt)}` }))} />
             </Space>
-            <Table size="small" pagination={false} rowKey="key" dataSource={[...parameterRows(selected, compared), ...metricRows(selected, compared)]}
+            <Table size="small" pagination={false} rowKey="key" scroll={{ x: 560 }} dataSource={[...parameterRows(selected, compared), ...metricRows(selected, compared)]}
               columns={[
                 { title: "项目", dataIndex: "name" },
                 { title: "左侧", dataIndex: "left", render: (value: string, row) => row.changed ? <Tag>{value}</Tag> : value },
@@ -191,7 +194,7 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
               ]} />
           </>
         )}
-      </Card>
+      </Card>}
 
       {selected && (
         <Card size="small" title="逐条明细">
@@ -237,9 +240,10 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
           )}
         </Card>
       )}
-      <Card size="small" className="side-card" title="指标定义">
+      <details className="help-disclosure">
+        <summary>指标定义</summary>
         <ul className="eval-definitions">{DEFINITIONS.map((line) => <li key={line}>{line}</li>)}</ul>
-      </Card>
+      </details>
     </>
   );
 }

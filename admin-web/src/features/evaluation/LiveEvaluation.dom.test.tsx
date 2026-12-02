@@ -40,6 +40,16 @@ async function select(label: string, text: string) {
 }
 
 describe("evaluation evidence interactions", () => {
+  it("keeps the run action available without repeating empty result sections", async () => {
+    const client = clientWith();
+    render(<LiveEvaluation client={client} kbId="kb" />);
+    await screen.findByRole("button", named("补齐"));
+    expect((screen.getByRole("button", { name: "运行评测" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText("尚无评测运行")).toBeTruthy();
+    expect(screen.queryByText("还没有运行")).toBeNull();
+    expect(screen.queryByText("需要两次不同的运行")).toBeNull();
+  });
+
   it("preserves the other evidence and its exact location when editing one excerpt", async () => {
     const client = clientWith();
     await edit(client);

@@ -1,0 +1,43 @@
+.evaluation-page .metric-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.evaluation-page .metric-cell {
+  padding: 20px;
+  border-right: 1px solid var(--zk-line);
+  border-bottom: 1px solid var(--zk-line);
+}
+
+.evaluation-page .metric-value {
+  font-size: 24px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-page .metric-delta {
+  line-height: 1.6;
+}
+
+.eval-evidence-location,
+.eval-form-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.eval-evidence-location .ant-input-number {
+  width: 100%;
+}
+
+@media (min-width: 769px) {
+  .evaluation-page .metric-cell:nth-child(3n) { border-right: 0; }
+  .evaluation-page .metric-cell:nth-last-child(-n+3) { border-bottom: 0; }
+}
+
+@media (max-width: 768px) {
+  .evaluation-page .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .evaluation-page .metric-cell { padding: 16px; }
+  .evaluation-page .metric-cell:nth-child(2n) { border-right: 0; }
+  .evaluation-page .metric-cell:nth-last-child(-n+2) { border-bottom: 0; }
+  .evaluation-page .metric-value { font-size: 20px; }
+}
