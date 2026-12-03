@@ -24,7 +24,7 @@ export function App({ initialMode = "login" }: { initialMode?: Mode }) {
   );
 }
 
-/** toast 的顶部偏移：控制台在 64px 顶栏之下；登录页没有顶栏，贴近顶部，品牌标志从 64px 以下开始，不会被盖住。 */
+/** 登录页的提示贴近顶部；控制台根据实际顶栏高度定位，72px 仅作为初始值。 */
 export const TOAST_TOP = { console: 72, login: 12 } as const;
 
 /** 先登录；会话连接后或用户选择示例数据时才显示控制台。 */
@@ -32,6 +32,20 @@ function Entry({ initialMode }: { initialMode: Mode }) {
   const session = useSession();
   const [mode, setMode] = useState<Mode>(initialMode);
   const onLoginPage = !session.client && mode === "login";
+  const [shellHeader, setShellHeader] = useState<HTMLElement | null>(null);
+  const [consoleToastTop, setConsoleToastTop] = useState<number>(TOAST_TOP.console);
+  useLayoutEffect(() => {
+    if (!shellHeader) return;
+    const update = () => setConsoleToastTop(Math.ceil(shellHeader.getBoundingClientRect().bottom) + 8);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    observer?.observe(shellHeader);
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [shellHeader]);
   let view: ReactNode;
   if (onLoginPage && session.restoring) view = <div className="route-loading login-restoring"><Spin /></div>;
   else if (onLoginPage) {
@@ -39,9 +53,9 @@ function Entry({ initialMode }: { initialMode: Mode }) {
       <LoginPage onLogin={session.login} demo={demoLoginAllowed() ? session.status?.demoLogin : null} onBrowseSamples={() => setMode("sample")}
         sessionLost={session.sessionLost} onSessionLostShown={session.acknowledgeSessionLost} />
     );
-  } else view = <Shell onLogin={() => setMode("login")} />;
+  } else view = <Shell onLogin={() => setMode("login")} headerRef={setShellHeader} />;
   // 同一个 App 包住登录页和控制台：登录成功的欢迎提示在切到控制台后继续显示（随之下移到顶栏下方）。
-  return <AntApp message={{ top: onLoginPage ? TOAST_TOP.login : TOAST_TOP.console, maxCount: 3, duration: 3 }}>{view}</AntApp>;
+  return <AntApp message={{ top: onLoginPage ? TOAST_TOP.login : consoleToastTop, maxCount: 3, duration: 3 }}>{view}</AntApp>;
 }
 
 /** 环境信息按需展开，业务页面保留具体问题与来源状态。 */
@@ -59,7 +73,7 @@ export function DevBanner({ connected }: { connected: boolean }) {
 }
 
 /** 管理端外壳：侧栏通高，内容区单独滚动；页面按路由懒加载。 */
-function Shell({ onLogin }: { onLogin: () => void }) {
+function Shell({ onLogin, headerRef }: { onLogin: () => void; headerRef: (element: HTMLElement | null) => void }) {
   const session = useSession();
   const [chosen, setActive] = useState<NavKey>("overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -117,7 +131,7 @@ function Shell({ onLogin }: { onLogin: () => void }) {
         </div>}
       </Layout.Sider>
       <Layout className="shell-main">
-        <Layout.Header className="shell-header">
+        <Layout.Header ref={headerRef} className="shell-header">
           <div className="shell-header-start">
             <Button ref={mobileTrigger} className="shell-mobile-trigger" aria-label="打开导航" aria-haspopup="dialog"
               aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
