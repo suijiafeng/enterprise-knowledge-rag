@@ -35,10 +35,10 @@ export const WIDGET_CSS = `
 .zhiku-feedback button{border:1px solid #e2e5e9;background:#fff;border-radius:8px;padding:4px 8px;min-height:32px;font:inherit;font-size:12px;color:#596579;cursor:pointer}
 .zhiku-feedback button:hover{background:#f5f6f8}
 .zhiku-feedback button[aria-pressed="true"]{border-color:var(--zhiku-primary);color:var(--zhiku-primary)}
-.zhiku-form{display:flex;align-items:flex-end;gap:8px;padding:16px;border-top:1px solid #e2e5e9;background:#fff}
-.zhiku-form textarea{flex:1;resize:none;border:1px solid #e2e5e9;border-radius:8px;padding:8px 12px;font:inherit;color:#20252c;background:#fff;min-width:0}
+.zhiku-form{display:flex;align-items:stretch;gap:12px;padding:16px;border-top:1px solid #e2e5e9;background:#fff}
+.zhiku-form textarea{flex:1;resize:none;border:1px solid #e2e5e9;border-radius:8px;padding:8px 12px;font:inherit;line-height:22px;height:64px;color:#20252c;background:#fff;min-width:0}
 .zhiku-form textarea::placeholder{color:#667085}
-.zhiku-send,.zhiku-stop{border:1px solid transparent;border-radius:8px;background:var(--zhiku-primary);color:#fff;min-height:40px;padding:8px 16px;font:inherit;cursor:pointer}
+.zhiku-send,.zhiku-stop{flex:0 0 88px;height:64px;border:1px solid transparent;border-radius:8px;background:var(--zhiku-primary);color:#fff;padding:8px 12px;font:inherit;line-height:22px;white-space:nowrap;cursor:pointer}
 .zhiku-send:disabled{background:#edf0f4;color:#667085;border-color:#e2e5e9;cursor:not-allowed}
 .zhiku-stop{background:#1e2635;white-space:nowrap}
 @media (max-width:480px){.zhiku-root{right:0;bottom:0}.zhiku-panel{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;border:0;border-radius:0;box-shadow:none}.zhiku-header{padding-top:max(16px,env(safe-area-inset-top))}.zhiku-close{width:44px;height:44px}.zhiku-body{padding:16px}.zhiku-form{padding-bottom:max(16px,env(safe-area-inset-bottom))}.zhiku-root .zhiku-launcher{margin:0 16px max(16px,env(safe-area-inset-bottom)) 0}}
