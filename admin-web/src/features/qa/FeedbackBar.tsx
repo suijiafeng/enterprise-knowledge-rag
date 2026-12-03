@@ -43,7 +43,7 @@ export function FeedbackBar({ current, onSubmit }: {
       </Space>
       {picking && (
         <Space wrap className="feedback-form">
-          <Select<FeedbackReason> size="small" placeholder="原因" className="feedback-reason" onChange={setReason} aria-label="点踩原因"
+          <Select<FeedbackReason> size="small" placeholder="原因" className="feedback-reason" value={reason ?? null} onChange={setReason} aria-label="点踩原因"
             options={(Object.keys(REASON_LABEL) as FeedbackReason[]).map((k) => ({ value: k, label: REASON_LABEL[k] }))} />
           <Input size="small" placeholder="补充说明（可选，500 字内）" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} aria-label="补充说明" />
           <Button size="small" type="primary" disabled={!reason} loading={busy}
