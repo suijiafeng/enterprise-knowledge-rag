@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AccountInfo, ApiClient } from "../../api/client";
+import { ApiError, type AccountInfo, type ApiClient } from "../../api/client";
 import { AccountsPanel } from "./AccountsPanel";
 
 afterEach(() => { cleanup(); document.body.innerHTML = ""; });
@@ -79,5 +79,30 @@ describe("accounts panel", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "知识库运营" }));
     fireEvent.click(screen.getByRole("button", named("保存")));
     await waitFor(() => expect(client.updateAccount).toHaveBeenCalledWith("b2", { roles: ["EMPLOYEE", "KB_OPERATOR"] }));
+  });
+
+  it("names the account and requires confirmation before signing all devices out", async () => {
+    const client = clientWith();
+    render(<AccountsPanel client={client} selfId={SELF} />);
+    fireEvent.click(within(await row("陈一鸣（示例）")).getByRole("button", named("下线")));
+    expect(client.revokeSessions).not.toHaveBeenCalled();
+    expect(await screen.findByText("让「陈一鸣（示例）」（chen）的所有设备下线？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", named("取消")));
+    expect(client.revokeSessions).not.toHaveBeenCalled();
+    fireEvent.click(within(await row("陈一鸣（示例）")).getByRole("button", named("下线")));
+    fireEvent.click(await screen.findByRole("button", named("确认下线")));
+    await waitFor(() => expect(client.revokeSessions).toHaveBeenCalledWith("b2"));
+  });
+
+  it("keeps a failed role update visible inside the editor", async () => {
+    const client = clientWith({ updateAccount: vi.fn(async () => { throw new ApiError(503, "UNAVAILABLE", "暂时无法保存", "req-role"); }) });
+    render(<AccountsPanel client={client} selfId={SELF} />);
+    fireEvent.click(within(await row("陈一鸣（示例）")).getByRole("button", named("角色")));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "知识库运营" }));
+    fireEvent.click(within(dialog).getByRole("button", named("保存")));
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect(within(dialog).getByText(/暂时无法保存/)).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: "知识库运营" }) as HTMLInputElement).checked).toBe(true);
   });
 });

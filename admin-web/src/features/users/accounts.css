@@ -1,0 +1,24 @@
+.accounts-mobile-label { display: none; }
+.account-identity { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; margin: 4px 0 20px; color: var(--zk-secondary); font-size: 13px; }
+.account-identity strong { color: var(--zk-ink); font-weight: 500; overflow-wrap: anywhere; }
+.account-temporary .temp-password { border: 1px solid var(--zk-line); background: var(--zk-bg); }
+.account-temporary .temp-password .ant-typography { display: flex; align-items: start; justify-content: center; gap: 8px; }
+.account-temporary .temp-password code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.account-confirm { max-width: min(360px, calc(100vw - 32px)); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .accounts-table .ant-table-content { overflow-x: visible !important; }
+  .accounts-table .ant-table-content table { display: block; width: 100% !important; min-width: 0 !important; }
+  .accounts-table colgroup, .accounts-table .ant-table-thead { display: none; }
+  .accounts-table .ant-table-tbody { display: block; }
+  .accounts-table .ant-table-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 16px 0; gap: 12px; border-bottom: 1px solid var(--zk-line); }
+  .accounts-table .ant-table-row:last-child { border-bottom: 0; }
+  .accounts-panel .accounts-table .ant-table-tbody .ant-table-row > .ant-table-cell { display: block; min-width: 0; padding: 0; border: 0; }
+  .accounts-table .ant-table-row > .ant-table-cell:nth-child(1),
+  .accounts-table .ant-table-row > .ant-table-cell:nth-child(2),
+  .accounts-table .ant-table-row > .ant-table-cell:nth-child(5) { grid-column: 1 / -1; }
+  .accounts-table .ant-table-row > .ant-table-cell:nth-child(5) { text-align: left !important; }
+  .accounts-table .user-cell > span { white-space: normal; overflow-wrap: anywhere; }
+  .accounts-mobile-label { display: inline-block; margin-right: 8px; color: var(--zk-secondary); font-size: 12px; font-family: inherit; }
+  .accounts-table .row-actions { display: flex; justify-content: flex-start; }
+  .accounts-table .row-actions .ant-btn { min-height: 32px; }
+}
