@@ -1,0 +1,16 @@
+.records-mobile { padding: 0 16px; }
+.records-mobile article { display: grid; gap: 12px; padding: 20px 0; overflow-wrap: anywhere; }
+.records-mobile article + article { border-top: 1px solid var(--zk-line, #e2e5e9); }
+.record-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--zk-muted, #667085); font-size: 12px; }
+.record-question { margin: 0; font-size: 15px; line-height: 1.7; color: var(--zk-ink, #20252c); }
+.record-feedback, .record-handling { display: grid; gap: 8px; }
+.record-feedback { grid-template-columns: auto 1fr; align-items: center; }
+.record-feedback > .card-unit { grid-column: 1 / -1; }
+.record-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.record-actions:empty { display: none; }
+.records-mobile .record-status { gap: 8px; }
+.records-mobile .record-status > .card-unit { width: 100%; }
+.records-mobile .record-status .ant-select { min-width: 0; }
+.records-mobile .record-status .record-cause { flex: 1; }
+.records-mobile .record-status .ant-select, .records-mobile .ant-btn { min-height: 32px; }
+.records-mobile .record-history { flex-basis: 100%; width: fit-content; justify-content: flex-start; }

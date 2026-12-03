@@ -13,7 +13,7 @@ const STATUS: Record<TraceStage["status"], { label: string; color: string }> = {
 export function StoredTraceView({ trace }: { trace: StoredTrace }) {
   return (
     <>
-      <Descriptions size="small" column={2} items={[
+      <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
         { key: "origin", label: "来源", children: ORIGIN[trace.origin] },
         { key: "at", label: "查询时点", children: new Date(trace.at).toLocaleString("zh-CN") },
         { key: "model", label: "Embedding", children: trace.embeddingModel ? `${trace.embeddingModel} · ${trace.dimension ?? "—"} 维` : "未配置" },

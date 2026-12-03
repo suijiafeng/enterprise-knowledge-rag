@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Select, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, Grid, Modal, Progress, Row, Segmented, Select, Table, Tag, Typography } from "antd";
 import { useNotice } from "../../notice";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { createRequestGate } from "../../api/requestGate";
@@ -10,6 +10,7 @@ import { REASON_LABEL } from "../qa/FeedbackBar";
 import { OUTCOME_LABEL } from "../qa/outcome";
 import { EmptyState, LoadingList } from "../../components/StateViews";
 import { formatInstant } from "../../format";
+import "./records.css";
 
 type Filter = "all" | "up" | "down" | "none";
 
@@ -46,6 +47,49 @@ export function RecordsTable({ items, onStatus, onClose, onHistory, onCandidate,
   onCandidate: (item: RecordItem) => void;
   onTrace?: (item: RecordItem) => void;
 }) {
+  const screens = Grid.useBreakpoint();
+  const outcome = (r: RecordItem) => <>
+    <Tag color={r.outcome === "complete" || r.outcome === "refused" ? "default" : "warning"}>{OUTCOME_LABEL[r.outcome]}</Tag>
+    {r.sourceAvailable === false && <Tag color="red" title="回答或其依据的前序对话的来源已撤回、删除或无法核验">来源已失效</Tag>}
+  </>;
+  const feedback = (r: RecordItem) => !r.rating ? "—" : <>
+    <Tag color={r.rating === "up" ? "success" : "error"}>{r.rating === "up" ? "赞" : "踩"}</Tag>
+    {r.reason && <span>{REASON_LABEL[r.reason]}</span>}
+    {r.comment && <div className="card-unit">{r.comment}</div>}
+  </>;
+  const status = (r: RecordItem) => !r.status ? "—" : (
+    <div className="record-status">
+      <Select<FeedbackStatus> size="small" value={r.status} aria-label="处理状态" popupMatchSelectWidth={false}
+        onChange={(s) => (isClosing(s) ? onClose(r, s) : onStatus(r.messageId, s, r.rootCause ?? undefined))}
+        options={(Object.keys(STATUS_LABEL) as FeedbackStatus[]).map((k) => ({ value: k, label: STATUS_LABEL[k] }))} />
+      <Select<string> size="small" placeholder="根因" aria-label="根因" className="record-cause"
+        {...(r.rootCause ? { value: r.rootCause } : {})} disabled={isClosing(r.status)}
+        onChange={(c) => onStatus(r.messageId, r.status ?? "open", c)} options={ROOT_CAUSES.map((c) => ({ value: c, label: c }))} />
+      {r.resolution && <div className="card-unit">{r.status === "resolved" ? "修复：" : "理由："}{r.resolution}</div>}
+      <Button type="link" size="small" className="record-history" onClick={() => onHistory(r)}>处理记录</Button>
+    </div>
+  );
+  const actions = (r: RecordItem) => (
+    <div className="record-actions">
+      {r.rating === "down" && <Button size="small" disabled={!r.question} title={r.question ? "创建评测候选，到评测中心补齐证据后批准" : "无权查看他人问答正文"}
+        onClick={() => onCandidate(r)}>加入评测候选</Button>}
+      {r.traceId && onTrace && <Button type="link" size="small" onClick={() => onTrace(r)}>查看轨迹</Button>}
+    </div>
+  );
+  if (screens.md === false) return (
+    <div className="records-mobile">
+      {items.map((r) => (
+        <article key={r.messageId} aria-label={r.question ?? "无权查看他人问答正文"}>
+          <div className="record-meta"><time className="mono" dateTime={r.createdAt}>{formatInstant(r.createdAt)}</time><span>{r.own ? "本人" : "他人"}</span></div>
+          <p className="record-question">{r.question ?? "无权查看他人问答正文"}</p>
+          <div>{outcome(r)}<span className="card-unit">{r.citationCount} 篇引用</span></div>
+          {r.rating && <div className="record-feedback">{feedback(r)}</div>}
+          {r.status && <div className="record-handling"><span className="card-unit">处理反馈</span>{status(r)}</div>}
+          {actions(r)}
+        </article>
+      ))}
+    </div>
+  );
   return (
     <Table<RecordItem>
       size="small"
@@ -68,57 +112,25 @@ export function RecordsTable({ items, onStatus, onClose, onHistory, onCandidate,
           title: "结果",
           dataIndex: "outcome",
           width: 80,
-          render: (o: RecordItem["outcome"], r) => (
-            <>
-              <Tag color={o === "complete" || o === "refused" ? "default" : "warning"}>{OUTCOME_LABEL[o]}</Tag>
-              {r.sourceAvailable === false && <Tag color="red" title="回答或其依据的前序对话的来源已撤回、删除或无法核验">来源已失效</Tag>}
-            </>
-          ),
+          render: (_, r) => outcome(r),
         },
         { title: "引用", dataIndex: "citationCount", className: "mono", width: 70, render: (n: number) => `${n} 篇` },
         {
           title: "反馈",
           key: "feedback",
           width: 150,
-          render: (_, r) => !r.rating ? "—" : (
-            <>
-              <Tag color={r.rating === "up" ? "success" : "error"}>{r.rating === "up" ? "赞" : "踩"}</Tag>
-              {r.reason && <span>{REASON_LABEL[r.reason]}</span>}
-              {r.comment && <div className="card-unit">{r.comment}</div>}
-            </>
-          ),
+          render: (_, r) => feedback(r),
         },
         {
           title: "处理状态 / 根因",
           key: "status",
-          render: (_, r) => !r.status ? "—" : (
-            <div className="record-status">
-              <Select<FeedbackStatus> size="small" value={r.status} aria-label="处理状态" popupMatchSelectWidth={false}
-                onChange={(s) => (isClosing(s) ? onClose(r, s) : onStatus(r.messageId, s, r.rootCause ?? undefined))}
-                options={(Object.keys(STATUS_LABEL) as FeedbackStatus[]).map((k) => ({ value: k, label: STATUS_LABEL[k] }))} />
-              <Select<string> size="small" placeholder="根因" aria-label="根因" className="record-cause"
-                {...(r.rootCause ? { value: r.rootCause } : {})}
-                disabled={isClosing(r.status)}
-                onChange={(c) => onStatus(r.messageId, r.status ?? "open", c)}
-                options={ROOT_CAUSES.map((c) => ({ value: c, label: c }))} />
-              {r.resolution && <div className="card-unit">{r.status === "resolved" ? "修复：" : "理由："}{r.resolution}</div>}
-              <Button type="link" size="small" className="record-history" onClick={() => onHistory(r)}>处理记录</Button>
-            </div>
-          ),
+          render: (_, r) => status(r),
         },
         {
           title: "操作",
           key: "op",
           width: 130,
-          render: (_, r) => (
-            <>
-              {r.rating === "down" && (
-                <Button size="small" disabled={!r.question} title={r.question ? "创建评测候选，到评测中心补齐证据后批准" : "无权查看他人问答正文"}
-                  onClick={() => onCandidate(r)}>加入评测候选</Button>
-              )}
-              {r.traceId && onTrace && <Button type="link" size="small" onClick={() => onTrace(r)}>查看轨迹</Button>}
-            </>
-          ),
+          render: (_, r) => actions(r),
         },
       ]}
     />
