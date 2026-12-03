@@ -15,6 +15,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
   const [chunks, setChunks] = useState<EditableChunk[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -26,7 +27,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
       if (alive) setError("切块读取失败");
     });
     return () => { alive = false; };
-  }, [client, kbId, documentId, versionId]);
+  }, [client, kbId, documentId, versionId, retry]);
 
   const update = (key: string, text: string) => setChunks((rows) => rows?.map((row) => row.key === key ? { ...row, text } : row));
   const split = (chunk: EditableChunk) => {
@@ -54,7 +55,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
     return rows.filter((row) => row.key !== key);
   });
   const save = async () => {
-    if (!chunks) return;
+    if (!chunks || busy) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -69,9 +70,10 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
   };
 
   return (
-    <div className="chunk-editor">
-      <Typography.Text type="secondary" className="chunk-sub">{title} · 保存后更新检索，原文文件不变</Typography.Text>
-      {error && <Alert type="error" showIcon title={error} className="modal-alert" />}
+    <section className="chunk-editor" aria-label={title} aria-busy={busy}>
+      <Typography.Text type="secondary" className="chunk-sub">保存后更新检索，原文文件不变</Typography.Text>
+      {error && <Alert type="error" showIcon title={error} className="modal-alert"
+        action={!chunks ? <Button size="small" onClick={() => setRetry(value => value + 1)}>重试</Button> : undefined} />}
       {!chunks && !error && <EmptyState icon="doc" title="正在读取切块" description="只显示这个版本已经入库的切块。" />}
       {chunks?.length === 0 && <EmptyState icon="doc" title="还没有切块" description="上传内容并完成索引后才能编辑。" />}
       {chunks?.map((chunk, index) => (
@@ -80,11 +82,11 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
             <span className="chunk-seq">#{String(index).padStart(3, "0")}</span>
             <span className="chunk-tokens">[{chunk.startOffset}, {chunk.endOffset})</span>
           </div>
-          <Input.TextArea rows={3} value={chunk.text} aria-label={`切块 ${index + 1}`} onChange={(event) => update(chunk.key, event.target.value)} />
+          <Input.TextArea rows={3} value={chunk.text} disabled={busy} aria-label={`切块 ${index + 1}`} onChange={(event) => update(chunk.key, event.target.value)} />
           <Space wrap size={4} className="chunk-foot">
-            <Button size="small" onClick={() => split(chunk)}>拆分</Button>
-            <Button size="small" disabled={index === chunks.length - 1} onClick={() => merge(index)}>与下一块合并</Button>
-            <Button size="small" danger onClick={() => remove(chunk.key)}>删除</Button>
+            <Button size="small" disabled={busy} onClick={() => split(chunk)}>拆分</Button>
+            <Button size="small" disabled={busy || index === chunks.length - 1} onClick={() => merge(index)}>与下一块合并</Button>
+            <Button size="small" danger disabled={busy} onClick={() => remove(chunk.key)}>删除</Button>
           </Space>
         </div>
       ))}
@@ -93,6 +95,6 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
           <Button type="primary" loading={busy} onClick={() => void save()}>保存并重新向量化</Button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

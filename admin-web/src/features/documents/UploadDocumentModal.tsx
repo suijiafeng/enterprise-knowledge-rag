@@ -50,7 +50,9 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
     if (!open) return;
     setFile(undefined);
     setError(undefined);
-  }, [open]);
+    form.resetFields();
+    form.setFieldsValue({ target: preset?.id ?? NEW, title: "", versionLabel: nextVersionLabel(preset), effectiveFrom: dayjs(), effectiveUntil: null, publish: true });
+  }, [form, open, presetDocId]);
 
   const submit = async () => {
     const values = await form.validateFields();
@@ -87,13 +89,14 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
 
   const publish = Form.useWatch("publish", form) ?? true;
   return (
-    <Modal open={open} title="上传文档" okText={publish && !requireApproval ? "上传并发布" : "上传"} cancelText="取消" onOk={() => void submit()} onCancel={onClose}
-      confirmLoading={busy} okButtonProps={{ disabled: !file }} destroyOnHidden width={520}>
+    <Modal className="documents-upload-modal" open={open} title="上传文档" okText={busy ? "上传中" : publish && !requireApproval ? "上传并发布" : "上传"} cancelText="取消" onOk={() => void submit()} onCancel={() => { if (!busy) onClose(); }}
+      confirmLoading={busy} okButtonProps={{ disabled: busy || !file }} cancelButtonProps={{ disabled: busy }}
+      closable={{ disabled: busy }} mask={{ closable: !busy }} keyboard={!busy} destroyOnHidden width={520}>
       {error && <Alert type="error" showIcon title={error} className="modal-alert" />}
-      <Form form={form} layout="vertical" requiredMark={false} className="upload-form"
+      <Form form={form} disabled={busy} aria-busy={busy} layout="vertical" requiredMark={false} className="upload-form"
         initialValues={{ target: preset?.id ?? NEW, title: "", versionLabel: nextVersionLabel(preset), effectiveFrom: dayjs(), effectiveUntil: null, publish: true }}>
         <Form.Item label="文件" required>
-          <Upload.Dragger accept={ACCEPT} maxCount={1} multiple={false}
+          <Upload.Dragger accept={ACCEPT} maxCount={1} multiple={false} disabled={busy}
             fileList={file ? [{ uid: "file", name: file.name, status: "done", size: file.size }] : []}
             beforeUpload={(f) => {
               setFile(f);

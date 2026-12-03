@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConfigProvider } from "antd";
 import { ApiError, type ApiClient, type DocumentInfo } from "../../api/client";
 import { UploadDocumentModal, nextVersionLabel, titleFromFile } from "./UploadDocumentModal";
 
@@ -87,5 +88,41 @@ describe("upload document modal", () => {
     expect(client.createDocument).not.toHaveBeenCalled();
     expect(client.transition).not.toHaveBeenCalled();
     expect(onUploaded).not.toHaveBeenCalled();
+  });
+
+  it("starts a fresh form when reopening after an existing-document upload", async () => {
+    const props = { client: clientWith(), kbId: "kb", docs: [existing], onClose: () => {}, onUploaded: () => {} };
+    const modal = (open: boolean, presetDocId?: string) => <ConfigProvider theme={{ token: { motion: false } }}>
+      <UploadDocumentModal {...props} open={open} presetDocId={presetDocId} />
+    </ConfigProvider>;
+    const view = render(modal(true, "d1"));
+    fireEvent.change(screen.getByPlaceholderText("v1"), { target: { value: "v7" } });
+    view.rerender(modal(false, "d1"));
+    await waitFor(() => expect(screen.queryByPlaceholderText("v1")).toBeNull());
+    view.rerender(modal(true));
+    expect(await screen.findByPlaceholderText("留空使用文件名")).toBeTruthy();
+    expect((screen.getByPlaceholderText("v1") as HTMLInputElement).value).toBe("v1");
+  });
+
+  it("keeps the submitted target and file locked until the upload finishes", async () => {
+    let resolve!: (value: { jobId: string }) => void;
+    const client = clientWith({ upload: vi.fn(() => new Promise<{ jobId: string }>(r => { resolve = r; })) });
+    const onClose = vi.fn();
+    const onUploaded = vi.fn();
+    render(<UploadDocumentModal open client={client} kbId="kb" docs={[existing]} presetDocId="d1" onClose={onClose} onUploaded={onUploaded} />);
+    pick("年假办法-v2.md");
+    const submit = screen.getByRole("button", { name: /上\s*传\s*并\s*发\s*布/ });
+    await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(client.upload).toHaveBeenCalledTimes(1));
+    expect((screen.getByPlaceholderText("v1") as HTMLInputElement).disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('input[type="file"]')!.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /取\s*消/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });
+    expect(onClose).not.toHaveBeenCalled();
+    resolve({ jobId: "j" });
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledWith("年假办法", true));
+    expect((screen.getByPlaceholderText("v1") as HTMLInputElement).disabled).toBe(false);
   });
 });

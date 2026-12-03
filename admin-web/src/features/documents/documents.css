@@ -1,0 +1,9 @@
+.chunk-editor .chunk-sub { overflow-wrap: anywhere; }
+
+@media (max-width: 768px) {
+  .documents-page .ant-btn,
+  .documents-upload-modal .ant-btn,
+  .chunk-editor .ant-btn { min-height: 44px; }
+  .documents-upload-modal .ant-modal-close,
+  .document-chunk-drawer .ant-drawer-close { width: 44px; height: 44px; }
+}

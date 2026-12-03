@@ -9,6 +9,7 @@ import { usePollingLoad } from "../../hooks/usePollingLoad";
 import { ChunkEditor } from "./ChunkEditor";
 import { ACCEPT, UploadDocumentModal } from "./UploadDocumentModal";
 import { useNotice } from "../../notice";
+import "./documents.css";
 
 export const indexState = (s: VersionInfo["indexStatus"]): IndexStatus =>
   s === "ready" ? "indexed" : s === "failed" ? "failed" : s === "processing" ? "parsing" : "pending";
@@ -161,7 +162,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
   ];
 
   return (
-    <div className="page">
+    <div className="page documents-page">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">文档管理</Typography.Title>
@@ -179,7 +180,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
           notice.success(published ? `《${title}》已上传并发布，正在建立索引` : (requireApproval ? `《${title}》已上传，批准并发布后可用于问答` : `《${title}》已上传，发布后可用于问答`));
           void load();
         }} />
-      <Drawer open={editing !== undefined} title={editing ? `编辑切块 · ${editing.title}` : "编辑切块"} size={720}
+      <Drawer rootClassName="document-chunk-drawer" open={editing !== undefined} title={editing ? `编辑切块 · ${editing.title}` : "编辑切块"} size={720}
         closable={{ placement: "end" }} onClose={() => setEditing(undefined)} destroyOnHidden>
         {editing && (
           <ChunkEditor client={client} kbId={kbId} documentId={editing.doc} versionId={editing.version} title={editing.title}
