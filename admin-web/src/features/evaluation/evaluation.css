@@ -29,12 +29,19 @@
   width: 100%;
 }
 
+.eval-compare-selectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.eval-compare-selectors label { display: grid; gap: 6px; min-width: 0; color: var(--zk-secondary); font-size: 13px; }
+.eval-row-select.ant-btn { max-width: 100%; padding-inline: 0; text-align: left; }
+.eval-case, .eval-chunk, .evaluation-page .cause-detail { overflow-wrap: anywhere; }
+
 @media (min-width: 769px) {
   .evaluation-page .metric-cell:nth-child(3n) { border-right: 0; }
   .evaluation-page .metric-cell:nth-last-child(-n+3) { border-bottom: 0; }
 }
 
 @media (max-width: 768px) {
+  .eval-compare-selectors { grid-template-columns: minmax(0, 1fr); }
+  .eval-row-select.ant-btn { min-height: 44px; }
   .evaluation-page .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .evaluation-page .metric-cell { padding: 16px; }
   .evaluation-page .metric-cell:nth-child(2n) { border-right: 0; }

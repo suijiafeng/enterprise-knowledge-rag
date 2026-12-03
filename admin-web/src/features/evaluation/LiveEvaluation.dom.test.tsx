@@ -61,6 +61,11 @@ describe("evaluation evidence interactions", () => {
     ]));
   });
 
+  it("moves keyboard focus into the chosen candidate form", async () => {
+    await edit(clientWith());
+    expect(document.activeElement).toBe(screen.getByLabelText("证据版本 1"));
+  });
+
   it("adds evidence across documents and removes only the selected entry", async () => {
     const client = clientWith();
     await edit(client);
@@ -102,6 +107,7 @@ describe("evaluation evidence interactions", () => {
     fireEvent.click(button); fireEvent.click(button);
     expect(create).toHaveBeenCalledTimes(1);
     expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("评测问题") as HTMLInputElement).disabled).toBe(true);
     reject(new ApiError(422, "UNPROCESSABLE", "请核对样本字段"));
     await screen.findByText(/请核对样本字段（UNPROCESSABLE）/);
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));

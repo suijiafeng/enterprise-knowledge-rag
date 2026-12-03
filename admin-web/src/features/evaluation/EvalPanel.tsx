@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Col, InputNumber, Row, Select, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Checkbox, Col, InputNumber, Row, Select, Table, Tag, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type ApiClient, type EvalCase, type EvalResult, type EvalRun, type EvalSettings } from "../../api/client";
 import { ColumnChart, RatioChart } from "../../components/ColumnChart";
@@ -60,9 +60,12 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
   const [rerankPool, setRerankPool] = useState<number | null>(null);
   const [judge, setJudge] = useState<"" | "llm" | "simulated">("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<ApiError>();
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const [listed, current] = await Promise.all([client.evalRuns(kbId), client.evalSettings(kbId)]);
       setRuns(listed);
@@ -70,8 +73,12 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
       setSelectedId((id) => id && listed.some((run) => run.id === id) ? id : listed[0]?.id);
       setCompareId((id) => id && listed.some((run) => run.id === id) ? id : listed[1]?.id);
       setError(undefined);
+      setLoadFailed(false);
     } catch (cause) {
+      setLoadFailed(true);
       setError(cause instanceof ApiError ? cause : new ApiError(0, "NETWORK", "请求失败"));
+    } finally {
+      setLoading(false);
     }
   }, [client, kbId]);
 
@@ -86,12 +93,13 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
   const execute = async () => {
     setBusy(true);
     setError(undefined);
+    setLoadFailed(false);
     try {
       const run = await client.runEvaluation(kbId, {
         k,
         ...(contextChunks ? { contextChunks } : {}),
         ...(generate ? { generate: true } : {}),
-        ...(judge ? { judge } : {}),
+        ...(generate && judge ? { judge } : {}),
         ...(rerank ? { rerank: true, ...(rerankPool ? { rerankPool } : {}) } : {}),
       });
       setSelectedId(run.id);
@@ -105,7 +113,7 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
 
   return (
     <>
-      {error && <div className="scaffold-alert"><ErrorState code={error.code} message={error.message} requestId={error.requestId} /></div>}
+      {error && <div className="scaffold-alert"><ErrorState code={error.code} message={error.message} requestId={error.requestId} onRetry={loadFailed ? () => void load() : undefined} /></div>}
       <Card size="small" className="side-card" title="运行参数">
         <div className="eval-toolbar">
           <InputNumber min={1} max={settings?.maxK ?? 30} value={k} onChange={(value) => setK(value ?? 1)} addonBefore="召回 K" aria-label="召回 K" />
@@ -118,7 +126,7 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
           <Checkbox checked={generate} onChange={(event) => setGenerate(event.target.checked)}>同时生成回答</Checkbox>
           <Select value={judge} onChange={setJudge} disabled={!generate} aria-label="评审方式" style={{ minWidth: 180 }}
             options={[{ value: "", label: "有模型则用 LLM 评审" }, { value: "llm", label: "LLM 评审" }, { value: "simulated", label: "模拟评审（词面）" }]} />
-          <Button type="primary" loading={busy} onClick={() => void execute()}>运行评测</Button>
+          <Button type="primary" loading={busy} disabled={loading} onClick={() => void execute()}>运行评测</Button>
         </div>
         <details className="help-disclosure">
           <summary>运行环境</summary>
@@ -129,7 +137,8 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
         </details>
       </Card>
 
-      {!selected && <EmptyState icon="chart" title="尚无评测运行" description="批准用例后运行评测" />}
+      {loading && !selected && <div role="status" className="state-pad card-unit">正在读取运行记录…</div>}
+      {!selected && !loading && !error && <EmptyState icon="chart" title="尚无评测运行" description="批准用例后运行评测" />}
 
       {selected && (
         <>
@@ -160,7 +169,10 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
             rowClassName={(run) => run.id === selectedId ? "row-selected" : ""}
             onRow={(run) => ({ onClick: () => setSelectedId(run.id) })}
             columns={[
-              { title: "时间", dataIndex: "createdAt", className: "mono", render: (value: string) => formatInstant(value) },
+              { title: "时间", dataIndex: "createdAt", className: "mono", render: (value: string, run) => (
+                <Button type="link" size="small" className="eval-row-select" aria-label={`查看运行 ${formatInstant(value)}，召回 ${run.k}`}
+                  aria-pressed={run.id === selectedId} onClick={() => setSelectedId(run.id)}>{formatInstant(value)}</Button>
+              ) },
               { title: "K", dataIndex: "k", className: "mono" },
               { title: "入模", dataIndex: "contextChunks", className: "mono", render: (value: number | null) => value ?? "—" },
               { title: "重排", key: "rerank", render: (_, run) => run.rerankEnabled ? `前 ${run.rerankPool ?? "—"}` : "关闭" },
@@ -175,16 +187,20 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
       )}
 
       {runs.length > 0 && <Card size="small" className="side-card" title="两次运行对比">
+        <div className="eval-compare-selectors">
+          <label><span>左侧运行</span>
+            <Select aria-label="对比左侧运行" value={selectedId} onChange={setSelectedId}
+              options={runs.map((run) => ({ value: run.id, label: `K=${run.k} · ${formatInstant(run.createdAt)}` }))} />
+          </label>
+          <label><span>右侧运行</span>
+            <Select aria-label="对比右侧运行" value={compareId} onChange={setCompareId}
+              options={runs.map((run) => ({ value: run.id, label: `K=${run.k} · ${formatInstant(run.createdAt)}` }))} />
+          </label>
+        </div>
         {runs.length < 2 || !selected || !compared || selected.id === compared.id ? (
           <EmptyState icon="chart" title="需要两次不同的运行" description="选择两次已保存的运行进行对比" />
         ) : (
           <>
-            <Space wrap className="eval-toolbar">
-              <Select aria-label="对比左侧运行" value={selected.id} onChange={setSelectedId} style={{ minWidth: 220 }}
-                options={runs.map((run) => ({ value: run.id, label: `K=${run.k} · ${formatInstant(run.createdAt)}` }))} />
-              <Select aria-label="对比右侧运行" value={compared.id} onChange={setCompareId} style={{ minWidth: 220 }}
-                options={runs.map((run) => ({ value: run.id, label: `K=${run.k} · ${formatInstant(run.createdAt)}` }))} />
-            </Space>
             <Table size="small" pagination={false} rowKey="key" scroll={{ x: 560 }} dataSource={[...parameterRows(selected, compared), ...metricRows(selected, compared)]}
               columns={[
                 { title: "项目", dataIndex: "name" },
@@ -207,7 +223,10 @@ export function EvalPanel({ client, kbId, cases, refreshKey }: { client: ApiClie
               rowClassName={(row) => row.caseId === detail?.caseId ? "row-selected" : ""}
               onRow={(row) => ({ onClick: () => setDetailId(row.caseId) })}
               columns={[
-                { title: "问题", dataIndex: "question", fixed: "left", width: 220, ellipsis: true, render: (question: string) => <span className="clip" title={question}>{question}</span> },
+                { title: "问题", dataIndex: "question", fixed: "left", width: 220, ellipsis: true, render: (question: string, result) => (
+                  <Button type="link" size="small" className="eval-row-select" title={question} aria-pressed={result.caseId === detail?.caseId}
+                    onClick={() => setDetailId(result.caseId)}><span className="clip">{question}</span></Button>
+                ) },
                 { title: "证据", key: "evidence", className: "mono", render: (_, row) => row.mappingFailed || row.sourceUnavailable ? "—" : `${row.evidenceHit}/${row.evidenceTotal}` },
                 { title: "名次", dataIndex: "firstRelevantRank", className: "mono", render: (value: number | null) => value ?? "—" },
                 { title: "忠实度", dataIndex: "faithfulness", className: "mono", render: (value: number | null) => decimal(value) },

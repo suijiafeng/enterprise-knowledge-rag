@@ -185,11 +185,11 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
         <>
           <div className="eval-form-field">
             <label htmlFor="evaluation-question">评测问题</label>
-            <Input id="evaluation-question" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} aria-label="评测问题" />
+            <Input id="evaluation-question" disabled={submitting} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000} aria-label="评测问题" />
           </div>
           <div className="eval-form-field">
             <label htmlFor="evaluation-kind">预期行为</label>
-            <Select<EvalCase["label"]> id="evaluation-kind" value={label} onChange={setLabel} aria-label="标签"
+            <Select<EvalCase["label"]> id="evaluation-kind" disabled={submitting} value={label} onChange={setLabel} aria-label="标签"
               options={(Object.keys(LABEL) as EvalCase["label"][]).map((k) => ({ value: k, label: LABEL[k] }))} />
           </div>
         </>
@@ -226,22 +226,22 @@ function EvidenceForm({ docs, initial, onSubmit, onCancel, submitLabel }: {
       {formError && <Alert type="error" title={formError} />}
       <div className="eval-form-field">
         <label htmlFor="evaluation-answer">参考答案</label>
-        <Input.TextArea id="evaluation-answer" rows={2} maxLength={2000} value={details.expectedAnswer} aria-label="参考答案"
+        <Input.TextArea id="evaluation-answer" disabled={submitting} rows={2} maxLength={2000} value={details.expectedAnswer} aria-label="参考答案"
           onChange={(e) => setDetails({ ...details, expectedAnswer: e.target.value })} />
       </div>
       <div className="eval-form-field">
         <label htmlFor="evaluation-facts">必要事实</label>
-        <Input.TextArea id="evaluation-facts" rows={2} placeholder="每行一条，最多 10 条" value={details.facts} aria-label="必要事实"
+        <Input.TextArea id="evaluation-facts" disabled={submitting} rows={2} placeholder="每行一条，最多 10 条" value={details.facts} aria-label="必要事实"
           onChange={(e) => setDetails({ ...details, facts: e.target.value })} />
       </div>
       <div className="eval-form-field">
         <label htmlFor="evaluation-applies">适用对象 <span className="card-unit">选填</span></label>
-        <Input id="evaluation-applies" placeholder="如：正式员工" maxLength={200} value={details.appliesTo} aria-label="适用对象"
+        <Input id="evaluation-applies" disabled={submitting} placeholder="如：正式员工" maxLength={200} value={details.appliesTo} aria-label="适用对象"
           onChange={(e) => setDetails({ ...details, appliesTo: e.target.value })} />
       </div>
       <div className="eval-form-field">
         <label htmlFor="evaluation-time">查询时点 <span className="card-unit">选填</span></label>
-        <DatePicker id="evaluation-time" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" placeholder="默认运行时刻" aria-label="查询时点（可空，默认运行时刻）"
+        <DatePicker id="evaluation-time" disabled={submitting} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" placeholder="默认运行时刻" aria-label="查询时点（可空，默认运行时刻）"
           value={details.queryAt ? dayjs(details.queryAt) : null}
           onChange={(v) => setDetails({ ...details, queryAt: v ? v.format("YYYY-MM-DDTHH:mm") : "" })} />
       </div>
@@ -261,6 +261,12 @@ export function LiveEvaluation({ client, kbId }: { client: ApiClient; kbId: stri
   const [cases, setCases] = useState<EvalCase[]>();
   const [docs, setDocs] = useState<DocumentInfo[]>([]);
   const [editing, setEditing] = useState<EvalCase>();
+  const editor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    editor.current?.scrollIntoView?.({ block: "start" });
+    editor.current?.querySelector<HTMLInputElement>("input, textarea")?.focus({ preventScroll: true });
+  }, [editing]);
   // 创建成功后重新挂载表单以清空输入，避免重复提交同一用例。
   const [formKey, setFormKey] = useState(0);
   const [panelKey, setPanelKey] = useState(0);
@@ -337,7 +343,7 @@ export function LiveEvaluation({ client, kbId }: { client: ApiClient; kbId: stri
           </Card>
         </Col>
         <Col xs={24} xl={9}>
-          <Card size="small" className="side-card" title={editing ? `补齐 · ${editing.question}` : "新建用例"}>
+          <Card ref={editor} size="small" className="side-card" title={editing ? `补齐 · ${editing.question}` : "新建用例"}>
             {editing ? (
               <EvidenceForm key={editing.id} docs={docs} initial={editing} submitLabel="保存" onCancel={() => setEditing(undefined)}
                 onSubmit={(v) => act(async () => {
