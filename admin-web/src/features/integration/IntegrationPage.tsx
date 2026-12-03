@@ -27,14 +27,25 @@ Content-Type: application/json
 # 返回 {"token": "...", "expiresAt": "..."}：10 分钟有效，仅限该知识库，只能提问和评价本人回答`;
 }
 
-function CodeBlock({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
+function CodeBlock({ code, label, disabled = false }: { code: string; label: string; disabled?: boolean }) {
+  const [result, setResult] = useState<{ code: string; copied: boolean }>();
+  const current = result?.code === code ? result : undefined;
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(code);
+      setResult({ code, copied: true });
+    } catch {
+      setResult({ code, copied: false });
+    }
+  };
   return (
     <div className="code-block">
-      <pre>{code}</pre>
-      <Button size="small" onClick={() => {
-        void navigator.clipboard?.writeText(code).then(() => setCopied(true), () => setCopied(false));
-      }}>{copied ? "已复制" : "复制代码"}</Button>
+      <pre tabIndex={0} role="region" aria-label={label}>{code}</pre>
+      <div className="integration-copy">
+        <Button size="small" disabled={disabled} onClick={() => void copy()}>{current?.copied ? "已复制" : "复制代码"}</Button>
+        {current && !current.copied && <span role="status">复制失败，请手动选中代码</span>}
+      </div>
     </div>
   );
 }
@@ -42,8 +53,9 @@ function CodeBlock({ code }: { code: string }) {
 /** 接入指南仅限真实存在的访问方式：短期 widget token。没有长期密钥。 */
 export function IntegrationPage({ kbId, kbName }: { kbId: string | undefined; kbName: string | undefined }) {
   const [theme, setTheme] = useState("#2f5bd3");
+  const validTheme = /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(theme);
   return (
-    <div className="page">
+    <div className="page integration-page">
       <div className="page-head">
         <div>
           <Typography.Title level={3} className="page-title">API 与集成</Typography.Title>
@@ -57,12 +69,15 @@ export function IntegrationPage({ kbId, kbName }: { kbId: string | undefined; kb
             <Card size="small" className="debug-card" title={<>前端嵌入 · {kbName}</>}>
               <label className="integration-theme">
                 <span>主题色</span>
-                <Input size="small" className="theme-input" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="主题色" title="主题色：#rgb 或 #rrggbb" placeholder="#2f5bd3" maxLength={7} />
+                <Input size="small" className="theme-input" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="主题色"
+                  aria-invalid={!validTheme} aria-describedby={!validTheme ? "integration-theme-error" : undefined} status={!validTheme ? "error" : ""}
+                  title="主题色：#rgb 或 #rrggbb" placeholder="#2f5bd3" maxLength={7} />
               </label>
-              <CodeBlock code={embedSnippet(kbId, theme)} />
+              {!validTheme && <p id="integration-theme-error" className="integration-error" role="status">请输入 #rgb 或 #rrggbb 格式的颜色</p>}
+              <CodeBlock code={embedSnippet(kbId, theme)} label="前端嵌入代码" disabled={!validTheme} />
             </Card>
             <Card size="small" className="debug-card" title="宿主后端换取挂件令牌">
-              <CodeBlock code={tokenSnippet(kbId)} />
+              <CodeBlock code={tokenSnippet(kbId)} label="后端令牌代码" />
             </Card>
           </Col>
           <Col xs={24} xl={10}>
