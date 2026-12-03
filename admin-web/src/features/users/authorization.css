@@ -1,0 +1,59 @@
+.authorization-panel { min-width: 0; }
+.authorization-workspace { display: grid; grid-template-columns: 268px minmax(0, 1fr); align-items: start; gap: 20px; }
+.authorization-workspace > * { min-width: 0; }
+.authorization-libraries .ant-card-body { padding: 8px; }
+.authorization-library-list, .authorization-member-list { list-style: none; margin: 0; padding: 0; }
+.authorization-library-list { display: grid; gap: 4px; max-height: 520px; overflow: auto; }
+.authorization-library { width: 100%; padding: 14px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--zk-ink); font: inherit; text-align: left; cursor: pointer; }
+.authorization-library:hover { background: var(--zk-bg); }
+.authorization-library[aria-pressed="true"] { background: var(--zk-accent-soft); border-color: #cbd7f5; }
+.authorization-library:focus-visible, .authorization-policy summary:focus-visible, .authorization-policy-scroll:focus-visible { outline: 2px solid var(--zk-accent); outline-offset: 2px; }
+.authorization-library-name { display: block; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
+.authorization-library-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--zk-secondary); }
+.authorization-library-mobile { display: none; }
+.authorization-members .ant-card-head-title { white-space: normal; overflow-wrap: anywhere; }
+.authorization-current-name { line-height: 1.55; }
+.authorization-field-label { display: block; margin: 4px 0 8px; color: var(--zk-ink); font-size: 13px; }
+.authorization-members .grant-bar { align-items: start; margin-bottom: 0; }
+.authorization-picker { flex: 1; min-width: 0; }
+.authorization-picker .user-picker { width: 100%; }
+.authorization-picker-hint { margin: 8px 0 24px; color: var(--zk-secondary); font-size: 12px; }
+.authorization-search-error { display: flex; flex-wrap: wrap; align-items: center; color: #b23b2a; font-size: 12px; }
+.authorization-members-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-weight: 500; }
+.authorization-members-heading > span { color: var(--zk-secondary); font-size: 13px; font-weight: 400; }
+.authorization-member-columns, .authorization-member { display: grid; grid-template-columns: minmax(0, 1fr) 160px 56px; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--zk-line); }
+.authorization-member-columns { padding: 10px 0; color: var(--zk-secondary); font-size: 12px; border-top: 1px solid var(--zk-line); }
+.authorization-member-columns > :last-child { text-align: right; }
+.authorization-member .user-cell { gap: 4px; }
+.authorization-member .user-cell > span { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.authorization-granted-at { font-size: 12px; color: var(--zk-secondary); line-height: 1.6; }
+.authorization-granted-at > span { display: none; }
+.authorization-member > .ant-btn { justify-self: end; }
+.authorization-member:last-child { border-bottom: 0; }
+.authorization-no-library { padding: 24px; border: 1px solid var(--zk-line); border-radius: 12px; background: var(--zk-surface); }
+.authorization-policy { margin-top: 20px; padding: 0 16px; border: 1px solid var(--zk-line); border-radius: 12px; background: var(--zk-surface); }
+.authorization-policy > summary { padding: 16px 0; color: var(--zk-secondary); font-size: 13px; cursor: pointer; }
+.authorization-policy-scroll { max-width: 100%; overflow-x: auto; }
+.authorization-policy .role-matrix { min-width: 560px; }
+.authorization-policy .proposal-list { color: var(--zk-secondary); margin: 12px 0 16px; }
+.authorization-confirm { max-width: min(360px, calc(100vw - 32px)); overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .authorization-workspace { grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
+  .authorization-member-columns { display: none; }
+  .authorization-member { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; }
+  .authorization-member .user-cell { grid-column: 1; }
+  .authorization-granted-at { grid-column: 1; }
+  .authorization-granted-at > span { display: inline; }
+  .authorization-member > .ant-btn { grid-column: 2; grid-row: 1 / 3; min-height: 32px; }
+}
+@media (max-width: 760px) {
+  .authorization-workspace { grid-template-columns: minmax(0, 1fr); }
+  .authorization-library-list { display: none; }
+  .authorization-library-mobile { display: block; padding: 4px; }
+  .authorization-library-mobile .ant-select { width: 100%; }
+  .authorization-picker-hint { margin-bottom: 20px; }
+  .authorization-members .grant-bar { flex-direction: column; gap: 10px; }
+  .authorization-members .authorization-picker { width: 100%; }
+  .authorization-members .grant-bar > .ant-btn { width: 100%; }
+  .authorization-policy { margin-top: 16px; }
+}

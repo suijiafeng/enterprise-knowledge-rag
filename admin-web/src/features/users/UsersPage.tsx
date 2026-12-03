@@ -1,9 +1,10 @@
-import { Alert, Button, Card, Col, Input, Popconfirm, Row, Select, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Card, Input, Modal, Popconfirm, Select, Tabs, Typography } from "antd";
 import { AccountsPanel } from "./AccountsPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type AdminKnowledgeBase, type ApiClient, type DirectoryUser, type Grant, type KbAction, type Me, type Role, type RolePolicy, type Rule } from "../../api/client";
 import { useNotice } from "../../notice";
 import { EmptyState, LoadingList } from "../../components/StateViews";
+import "./authorization.css";
 
 const ROLE_LABEL: Record<Role, string> = { IT_ADMIN: "IT 管理员", KB_OPERATOR: "知识库运营", EMPLOYEE: "普通员工" };
 const ACTION_LABEL: Record<KbAction, string> = {
@@ -43,12 +44,12 @@ export function RoleMatrix({ policy }: { policy: RolePolicy }) {
   );
 }
 
-function Notes() {
+function AuthorizationRules({ policy }: { policy: RolePolicy | undefined }) {
   return (
-    <details className="help-disclosure">
-      <summary>授权规则</summary>
+    <details className="authorization-policy">
+      <summary>角色权限与授权规则</summary>
+      {policy && <div className="authorization-policy-scroll" tabIndex={0} aria-label="角色权限矩阵"><RoleMatrix policy={policy} /></div>}
       <ul className="proposal-list">
-        <li>按姓名、邮箱、部门搜索用户；目录中未找到时，可按用户 ID 授权</li>
         <li>角色与知识库授权需同时满足；标为「需显式授权」的操作目前不开放</li>
         <li>撤权从下一次请求生效，相关历史回答按来源权限隐藏</li>
       </ul>
@@ -61,25 +62,29 @@ export const userLabel = (u: Pick<DirectoryUser, "displayName" | "department" | 
   [u.displayName, u.department, u.email].filter(Boolean).join(" · ");
 
 /** 按姓名 / 邮箱 / 部门搜索目录用户；输入完整用户 ID 且目录里没有时，仍可按 ID 授权。 */
-export function UserPicker({ client, granted, value, onChange }: {
+export function UserPicker({ client, granted, value, onChange, id, disabled }: {
   client: ApiClient;
   granted: Set<string>;
   value: string | undefined;
   onChange: (id: string | undefined) => void;
+  id?: string;
+  disabled?: boolean;
 }) {
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const seq = useRef(0);
 
   const search = useCallback(async (q: string) => {
     const mine = ++seq.current;
     setLoading(true);
+    setSearchError(false);
     try {
       const found = await client.users(q.trim());
       if (mine === seq.current) setUsers(found);
     } catch {
-      if (mine === seq.current) setUsers([]);
+      if (mine === seq.current) { setUsers([]); setSearchError(true); }
     } finally {
       if (mine === seq.current) setLoading(false);
     }
@@ -104,22 +109,28 @@ export function UserPicker({ client, granted, value, onChange }: {
   const raw = query.trim();
   if (isUuid(raw) && !users.some((u) => u.id === raw.toLowerCase())) {
     options.push({ value: raw.toLowerCase(), disabled: granted.has(raw.toLowerCase()), title: raw,
-      label: <div className="user-option"><span>按 ID 授权</span><span className="card-unit mono">{raw}（目录中未找到）</span></div> });
+      label: <div className="user-option"><span>按 ID 授权</span><span className="card-unit mono">{raw}</span></div> });
   }
 
   return (
-    <Select
+    <div className="authorization-picker">
+      <Select
+      {...(id ? { id } : {})}
       className="user-picker"
       showSearch={{ filterOption: false, onSearch: setQuery }}
       allowClear
+      disabled={!!disabled}
+      loading={loading}
       value={value}
       placeholder="搜索姓名、邮箱或部门"
-      notFoundContent={loading ? "搜索中…" : "没有匹配的用户"}
+      notFoundContent={loading ? "搜索中…" : searchError ? "用户搜索失败" : "没有匹配的用户"}
       options={options}
       optionLabelProp="title"
       onChange={(v?: string) => onChange(v)}
       aria-label="选择用户"
-    />
+      />
+      {searchError && <div className="authorization-search-error" role="alert">用户搜索失败<Button type="link" size="small" onClick={() => void search(query)}>重试搜索</Button></div>}
+    </div>
   );
 }
 
@@ -127,6 +138,7 @@ function Members({ client, kb, onChanged }: { client: ApiClient; kb: AdminKnowle
   const [grants, setGrants] = useState<Grant[]>();
   const [userId, setUserId] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
+  const [pending, setPending] = useState<string>();
   const notice = useNotice();
 
   const load = useCallback(async () => {
@@ -139,7 +151,9 @@ function Members({ client, kb, onChanged }: { client: ApiClient; kb: AdminKnowle
   }, [client, kb.id]);
   useEffect(() => void load(), [load]);
 
-  const act = async (fn: () => Promise<unknown>, done: string) => {
+  const act = async (key: string, fn: () => Promise<unknown>, done: string) => {
+    if (pending) return;
+    setPending(key);
     try {
       await fn();
       setUserId(undefined);
@@ -149,29 +163,27 @@ function Members({ client, kb, onChanged }: { client: ApiClient; kb: AdminKnowle
     }
     await load();
     onChanged();
+    setPending(undefined);
   };
 
   const granted = new Set((grants ?? []).map((g) => g.userId));
   return (
-    <Card size="small" className="debug-card" title={<>成员 · {kb.name}</>}>
+    <Card size="small" className="authorization-members" title={<span className="authorization-current-name">{kb.name}</span>}>
       {loadError && <Alert type="error" showIcon className="scaffold-alert" title={`成员列表读取失败：${loadError}`} action={<Button size="small" onClick={() => void load()}>重试</Button>} />}
+      <label className="authorization-field-label" htmlFor={`grant-user-${kb.id}`}>选择用户</label>
       <div className="grant-bar">
-        <UserPicker client={client} granted={granted} value={userId} onChange={setUserId} />
-        <Button type="primary" disabled={!userId} onClick={() => userId && act(() => client.grant(kb.id, userId), "已授权，下一次请求立即生效")}>授权</Button>
+        <UserPicker id={`grant-user-${kb.id}`} client={client} granted={granted} value={userId} onChange={setUserId} disabled={!!pending} />
+        <Button type="primary" loading={pending === "grant"} disabled={!userId || !!pending || grants === undefined || !!loadError} onClick={() => userId && act("grant", () => client.grant(kb.id, userId), "已授权，下一次请求立即生效")}>授权访问</Button>
       </div>
-      <Table<Grant>
-        size="small"
-        rowKey="userId"
-        pagination={false}
-        scroll={{ x: 600 }}
-        loading={grants === undefined && !loadError}
-        dataSource={grants ?? []}
-        locale={{ emptyText: "暂无成员" }}
-        columns={[
-          {
-            title: "成员",
-            key: "user",
-            render: (_, g) => g.displayName ? (
+      <p className="authorization-picker-hint">也可粘贴完整的用户 ID</p>
+      <div className="authorization-members-heading">已授权成员{grants && <span>{grants.length} 人</span>}</div>
+      {grants === undefined && !loadError && <LoadingList />}
+      {grants?.length === 0 && <EmptyState icon="doc" title="暂无授权成员" description="选择用户后授予访问权限" />}
+      {!!grants?.length && <>
+        <div className="authorization-member-columns" aria-hidden="true"><span>成员</span><span>授权时间</span><span>操作</span></div>
+        <ul className="authorization-member-list" aria-label="已授权成员">
+          {grants.map((g) => <li key={g.userId} className="authorization-member">
+            {g.displayName ? (
               <div className="user-cell">
                 <span>{g.displayName}</span>
                 <span className="card-unit">{[g.department, g.email].filter(Boolean).join(" · ")}</span>
@@ -181,29 +193,22 @@ function Members({ client, kb, onChanged }: { client: ApiClient; kb: AdminKnowle
                 <span className="card-unit">未同步到目录</span>
                 <span className="mono card-unit">{g.userId}</span>
               </div>
-            ),
-          },
-          { title: "授权时间", dataIndex: "grantedAt", className: "mono", width: 170, render: (v: string) => new Date(v).toLocaleString("zh-CN") },
-          {
-            title: "",
-            key: "op",
-            width: 72,
-            align: "right",
-            render: (_, g) => (
+            )}
+            <time className="authorization-granted-at" dateTime={g.grantedAt}><span>授权于 </span>{new Date(g.grantedAt).toLocaleString("zh-CN")}</time>
               <Popconfirm
-                title={`撤销 ${g.displayName ?? "该用户"} 对此知识库的访问？`}
+                title={`撤销「${g.displayName ?? g.userId}」对「${kb.name}」的访问？`}
                 description="下一次请求立即生效；该用户基于此库的历史回答将被隐藏。"
                 okText="撤销"
                 cancelText="取消"
                 okButtonProps={{ danger: true }}
-                onConfirm={() => act(() => client.revoke(kb.id, g.userId), "已撤销")}
+                classNames={{ root: "authorization-confirm" }}
+                onConfirm={() => act(g.userId, () => client.revoke(kb.id, g.userId), "已撤销")}
               >
-                <Button size="small" danger>撤销</Button>
+                <Button size="small" danger disabled={!!pending} loading={pending === g.userId} aria-label={`撤销 ${g.displayName ?? g.userId} 的访问`}>撤销</Button>
               </Popconfirm>
-            ),
-          },
-        ]}
-      />
+          </li>)}
+        </ul>
+      </>}
     </Card>
   );
 }
@@ -215,6 +220,9 @@ export function UsersPage({ client }: { client: ApiClient | undefined }) {
   const [kbs, setKbs] = useState<AdminKnowledgeBase[]>();
   const [selected, setSelected] = useState<string>();
   const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createPending, setCreatePending] = useState(false);
+  const [createError, setCreateError] = useState<string>();
   const [error, setError] = useState<string>();
   const notice = useNotice();
   const admin = me?.roles.includes("IT_ADMIN") ?? false;
@@ -240,55 +248,51 @@ export function UsersPage({ client }: { client: ApiClient | undefined }) {
   }, [client, loadKbs]);
 
   const create = async () => {
-    if (!client) return;
+    if (!client || !name.trim() || createPending) return;
+    setCreatePending(true);
+    setCreateError(undefined);
     try {
       const created = await client.createKnowledgeBase(name.trim());
       setName("");
       setSelected(created.id);
+      setCreating(false);
       notice.success(`已新建知识库「${created.name}」，记得给成员授权`);
     } catch (e) {
-      notice.error(failure(e), 5);
+      setCreateError(failure(e));
     }
     await loadKbs();
+    setCreatePending(false);
   };
 
   const current = kbs?.find((k) => k.id === selected);
   const grants = (
-        <Row gutter={[16, 16]}>
-          <Col xs={24} xl={14}>
-            {admin && (
-              <Card size="small" className="debug-card" title="知识库" extra={
-                <Space>
-                  <Input size="small" placeholder="新知识库名称" value={name} onChange={(e) => setName(e.target.value)} aria-label="新知识库名称" maxLength={100} />
-                  <Button size="small" type="primary" disabled={!name.trim()} onClick={() => void create()}>新建</Button>
-                </Space>
-              }>
-                <Table<AdminKnowledgeBase>
-                  size="small"
-                  rowKey="id"
-                  pagination={false}
-                  loading={kbs === undefined && !error}
-                  dataSource={kbs ?? []}
-                  rowClassName={(k) => (k.id === selected ? "row-selected" : "")}
-                  onRow={(k) => ({ onClick: () => setSelected(k.id) })}
-                  locale={{ emptyText: "本企业还没有知识库" }}
-                  columns={[
-                    { title: "名称", dataIndex: "name" },
-                    { title: "成员数", dataIndex: "memberCount", className: "mono" },
-                    { title: "创建时间", dataIndex: "createdAt", className: "mono", render: (v: string) => new Date(v).toLocaleDateString("zh-CN") },
-                  ]}
-                />
-              </Card>
-            )}
-            {admin && client && current && <Members key={current.id} client={client} kb={current} onChanged={() => void loadKbs()} />}
-            <Notes />
-          </Col>
-          <Col xs={24} xl={10}>
-            <Card size="small" className="debug-card" title="角色权限矩阵" extra={<span className="card-unit">来自服务端策略</span>}>
-              {policy ? <RoleMatrix policy={policy} /> : <Typography.Text type="secondary">连接后读取服务端策略。</Typography.Text>}
-            </Card>
-          </Col>
-        </Row>
+    <div className="authorization-panel">
+      <div className="authorization-workspace">
+        <Card size="small" className="authorization-libraries" title={<>知识库 <span className="card-unit">{kbs?.length ?? 0}</span></>} extra={<Button size="small" aria-label="新建知识库" onClick={() => { setCreateError(undefined); setCreating(true); }}>新建</Button>}>
+          {kbs === undefined && !error && <LoadingList />}
+          {kbs?.length === 0 && <EmptyState icon="doc" title="暂无知识库" description="点击新建开始添加" />}
+          {!!kbs?.length && <div className="authorization-library-mobile">
+            <Select id="authorization-kb" aria-label="选择授权知识库" value={selected} onChange={setSelected} options={kbs.map((k) => ({ value: k.id, label: k.name }))} />
+            {current && <span className="authorization-library-meta">{current.memberCount} 名成员 · 创建于 {new Date(current.createdAt).toLocaleDateString("zh-CN")}</span>}
+          </div>}
+          <ul className="authorization-library-list" aria-label="选择知识库">
+            {kbs?.map((k) => <li key={k.id}>
+              <button type="button" className="authorization-library" aria-label={`选择知识库 ${k.name}`} aria-pressed={k.id === selected} onClick={() => setSelected(k.id)}>
+                <span className="authorization-library-name">{k.name}</span>
+                <span className="authorization-library-meta"><span>{k.memberCount} 名成员</span><span>创建于 {new Date(k.createdAt).toLocaleDateString("zh-CN")}</span></span>
+              </button>
+            </li>)}
+          </ul>
+        </Card>
+        {client && current ? <Members key={current.id} client={client} kb={current} onChanged={() => void loadKbs()} /> : <div className="authorization-no-library"><EmptyState icon="doc" title={kbs?.length ? "请选择知识库" : "新建知识库后添加成员"} description="" /></div>}
+      </div>
+      <AuthorizationRules policy={policy} />
+      <Modal title="新建知识库" open={creating} width={440} okText="创建知识库" cancelText="取消" confirmLoading={createPending} okButtonProps={{ disabled: !name.trim() || createPending }} cancelButtonProps={{ disabled: createPending }} closable={!createPending} mask={{ closable: !createPending }} keyboard={!createPending} onOk={() => void create()} onCancel={() => { setCreating(false); setName(""); }}>
+        {createError && <Alert type="error" showIcon title={createError} className="scaffold-alert" />}
+        <label className="authorization-field-label" htmlFor="new-kb-name">知识库名称</label>
+        <Input id="new-kb-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} disabled={createPending} onPressEnter={() => void create()} />
+      </Modal>
+    </div>
   );
 
   return (
