@@ -89,23 +89,27 @@ export function PublishedCard({ published, history, defaults }: {
   );
 }
 
-export function ConfigHistory({ history, onRollback }: { history: KnowledgeBaseConfig[]; onRollback: (version: number) => void }) {
+export function ConfigHistory({ history, onRollback, disabled = false }: { history: KnowledgeBaseConfig[]; onRollback: (version: number) => void | Promise<void>; disabled?: boolean }) {
   if (history.length === 0) return <Typography.Text type="secondary">尚无发布记录</Typography.Text>;
   return (
-    <ul className="session-list">
+    <ul className="settings-history">
       {history.map((h) => (
-        <li key={h.id} className="eval-case">
-          <div>
+        <li key={h.id} className="settings-history-item">
+          <div className="settings-history-summary">
+            <div className="settings-history-meta">
             <Tag color={h.status === "published" ? "green" : "default"}>版本 {h.version}{h.status === "published" ? " · 生效中" : ""}</Tag>
-            <span className="card-unit">{h.publishedAt ? new Date(h.publishedAt).toLocaleString("zh-CN") : ""}{h.note ? ` · ${h.note}` : ""}</span>
-          </div>
-          <Values c={h} />
+              <span className="card-unit">{h.publishedAt ? new Date(h.publishedAt).toLocaleString("zh-CN") : ""}</span>
+            </div>
           {h.status === "superseded" && h.version !== null && (
             <Popconfirm title={`回滚到版本 ${h.version}？`} description="会以该版本的内容发布一个新版本，新问答请求立即使用。" okText="回滚" cancelText="取消"
+              classNames={{ root: "settings-confirm" }}
               onConfirm={() => onRollback(h.version ?? 0)}>
-              <Button size="small">回滚到此版本</Button>
+              <Button size="small" disabled={disabled}>回滚到此版本</Button>
             </Popconfirm>
           )}
+          </div>
+          {h.note && <div className="settings-history-note">{h.note}</div>}
+          <Values c={h} />
         </li>
       ))}
     </ul>
@@ -125,7 +129,7 @@ export function LiveConfig({ client, kbId }: { client: ApiClient; kbId: string }
   const [loadError, setLoadError] = useState<string>();
   const [conflict, setConflict] = useState<string>();
   const notice = useNotice();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"save" | "validate" | "publish" | "rollback">();
 
   const gate = useRef(createRequestGate());
   /** keepForm：只刷新服务端状态，保留用户尚未保存的表单输入。 */
@@ -144,8 +148,9 @@ export function LiveConfig({ client, kbId }: { client: ApiClient; kbId: string }
   }, [client, kbId]);
   useEffect(() => void load(), [load]);
 
-  const act = async (fn: () => Promise<unknown>, done: string) => {
-    setBusy(true);
+  const act = async (action: NonNullable<typeof busy>, fn: () => Promise<unknown>, done: string) => {
+    if (busy) return;
+    setBusy(action);
     setConflict(undefined);
     let failed = false;
     try {
@@ -156,10 +161,9 @@ export function LiveConfig({ client, kbId }: { client: ApiClient; kbId: string }
       // 冲突需要用户核对表单，留在页面上；其他失败只做提示。
       if (e instanceof ApiError && e.code === "CONFIG_CONFLICT") setConflict("候选配置已被他人修改，已刷新到最新版本；你的修改仍保留在表单中，请核对后再保存。");
       else notice.error(failure(e), 5);
-    } finally {
-      setBusy(false);
     }
     await load(failed);
+    setBusy(undefined);
   };
 
   if (!overview || !form) {
@@ -182,39 +186,40 @@ export function LiveConfig({ client, kbId }: { client: ApiClient; kbId: string }
         <Space orientation="vertical" className="close-form">
           <Space wrap>
             <InputNumber min={1} max={30} addonBefore="召回 K" value={form.retrievalK} aria-label="召回 K"
+              disabled={!!busy}
               onChange={(v) => setForm({ ...form, retrievalK: v ?? 1 })} />
             <InputNumber min={1} max={overview.defaults.maxContextChunks} addonBefore="入模证据块数" value={form.contextChunks} aria-label="入模证据块数"
+              disabled={!!busy}
               onChange={(v) => setForm({ ...form, contextChunks: v ?? 1 })} />
           </Space>
           <div className="settings-field">
             <label htmlFor="settings-handoff">人工渠道</label>
-            <Input id="settings-handoff" maxLength={200} placeholder="留空沿用部署配置" value={form.handoffChannel} aria-label="人工渠道"
+            <Input id="settings-handoff" maxLength={200} placeholder="留空沿用部署配置" value={form.handoffChannel} aria-label="人工渠道" disabled={!!busy}
               onChange={(e) => setForm({ ...form, handoffChannel: e.target.value })} />
           </div>
           <div className="settings-field">
             <label htmlFor="settings-prompt">补充提示规则 <span className="card-unit">选填</span></label>
-            <Input.TextArea id="settings-prompt" rows={3} maxLength={1000} showCount value={form.promptAddendum}
+            <Input.TextArea id="settings-prompt" rows={3} maxLength={1000} showCount value={form.promptAddendum} disabled={!!busy}
               aria-label="补充提示规则" onChange={(e) => setForm({ ...form, promptAddendum: e.target.value })} />
           </div>
           <div className="settings-field">
             <label htmlFor="settings-note">修改说明</label>
-            <Input id="settings-note" maxLength={500} value={form.note} aria-label="修改说明" onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            <Input id="settings-note" maxLength={500} value={form.note} aria-label="修改说明" disabled={!!busy} onChange={(e) => setForm({ ...form, note: e.target.value })} />
           </div>
           <div className="card-unit">
-            {candidate ? validationLabel(candidate.validation) : "保存后验证检索，再发布"}
+            {dirty ? blockers.join("；") : candidate ? validationLabel(candidate.validation) : "保存后验证检索，再发布"}
           </div>
           <Space wrap>
-            <Button loading={busy} onClick={() => void act(() => client.saveConfigCandidate(kbId, candidateBody(form, revision)), "候选已保存，验证后才能发布")}>保存候选</Button>
-            <Button loading={busy} disabled={!candidate || dirty} title={dirty ? blockers.join("；") : undefined}
-              onClick={() => candidate && !dirty && void act(() => client.configAction(kbId, "validate", candidate.id, candidate.revision), "验证完成")}>验证</Button>
-            <Button type="primary" loading={busy} disabled={blockers.length > 0} title={blockers.join("；")}
-              onClick={() => candidate && blockers.length === 0 && void act(() => client.configAction(kbId, "publish", candidate.id, candidate.revision), "已发布，新问答请求立即使用")}>发布</Button>
-            {blockers.length > 0 && <span className="card-unit">{blockers.join("；")}</span>}
+            <Button type={dirty || !candidate ? "primary" : "default"} loading={busy === "save"} disabled={!!busy} onClick={() => void act("save", () => client.saveConfigCandidate(kbId, candidateBody(form, revision)), "候选已保存，验证后才能发布")}>保存候选</Button>
+            <Button type={candidate && !dirty && !candidate.validatedAt ? "primary" : "default"} loading={busy === "validate"} disabled={!!busy || !candidate || dirty} title={dirty ? blockers.join("；") : undefined}
+              onClick={() => candidate && !dirty && void act("validate", () => client.configAction(kbId, "validate", candidate.id, candidate.revision), "验证完成")}>验证</Button>
+            <Button type={blockers.length === 0 ? "primary" : "default"} loading={busy === "publish"} disabled={!!busy || blockers.length > 0} title={blockers.join("；")}
+              onClick={() => candidate && blockers.length === 0 && void act("publish", () => client.configAction(kbId, "publish", candidate.id, candidate.revision), "已发布，新问答请求立即使用")}>发布</Button>
           </Space>
         </Space>
       </Card>
       <Card size="small" className="debug-card" title="发布历史">
-        <ConfigHistory history={overview.history} onRollback={(v) => void act(() => client.rollbackConfig(kbId, v), `已回滚到版本 ${v} 的内容并发布为新版本`)} />
+        <ConfigHistory history={overview.history} disabled={!!busy} onRollback={(v) => act("rollback", () => client.rollbackConfig(kbId, v), `已回滚到版本 ${v} 的内容并发布为新版本`)} />
       </Card>
     </>
   );

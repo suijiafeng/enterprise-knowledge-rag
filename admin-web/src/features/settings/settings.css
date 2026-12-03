@@ -23,6 +23,15 @@
   font-size: 13px;
 }
 
+.settings-history { list-style: none; margin: 0; padding: 0; }
+.settings-history-item { display: grid; gap: 6px; padding: 16px 0; border-bottom: 1px solid var(--zk-line); overflow-wrap: anywhere; }
+.settings-history-item:first-child { padding-top: 4px; }
+.settings-history-item:last-child { padding-bottom: 4px; border-bottom: 0; }
+.settings-history-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.settings-history-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.settings-history-note { color: var(--zk-ink); font-size: 13px; }
+.settings-confirm { max-width: min(360px, calc(100vw - 32px)); overflow-wrap: anywhere; }
+
 @media (max-width: 600px) {
   .settings-page .param-row {
     grid-template-columns: 104px minmax(0, 1fr);

@@ -81,4 +81,25 @@ describe("LiveConfig in a DOM", () => {
     expect(await screen.findByRole("button", named("发布"))).toBeTruthy();
     expect(config).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps the editor locked until a pending save and its state refresh finish", async () => {
+    let finishSave!: (value: KnowledgeBaseConfig) => void;
+    let finishReload!: (value: ConfigOverview) => void;
+    const saving = new Promise<KnowledgeBaseConfig>((resolve) => { finishSave = resolve; });
+    const reloading = new Promise<ConfigOverview>((resolve) => { finishReload = resolve; });
+    const config = vi.fn().mockResolvedValueOnce(overview).mockReturnValue(reloading);
+    const client = clientWith({ config, saveConfigCandidate: vi.fn(() => saving) });
+    render(<LiveConfig client={client} kbId="kb1" />);
+    const channel = await screen.findByLabelText("人工渠道") as HTMLInputElement;
+    fireEvent.change(channel, { target: { value: "内部服务台" } });
+    fireEvent.click(screen.getByRole("button", named("保存候选")));
+    await waitFor(() => expect(channel.disabled).toBe(true));
+    expect((screen.getByRole("button", named("验证")) as HTMLButtonElement).disabled).toBe(true);
+    finishSave(validated);
+    await waitFor(() => expect(config).toHaveBeenCalledTimes(2));
+    expect(channel.disabled).toBe(true);
+    finishReload({ ...overview, candidate: { ...validated, handoffChannel: "内部服务台" } });
+    await waitFor(() => expect(channel.disabled).toBe(false));
+    expect(channel.value).toBe("内部服务台");
+  });
 });
