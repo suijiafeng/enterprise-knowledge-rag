@@ -191,8 +191,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
         {docs === undefined && !loadError && <div className="state-pad"><LoadingList /></div>}
         {docs === undefined && loadError && <div className="state-pad"><ErrorState code="LOAD_FAILED" message={`文档列表读取失败：${loadError}`} onRetry={() => void load()} /></div>}
         {docs?.length === 0 && (
-          <EmptyState icon="doc" title="暂无文档" description={`版本需${requireApproval ? "批准、" : ""}发布、处于有效期且索引就绪`}
-            action={<Button type="primary" onClick={() => setUpload({})}>上传文档</Button>} />
+          <EmptyState icon="doc" title="暂无文档" description={`版本需${requireApproval ? "批准、" : ""}发布、处于有效期且索引就绪`} />
         )}
         {docs && docs.length > 0 && <Table<DocumentInfo>
           rowKey="id"
