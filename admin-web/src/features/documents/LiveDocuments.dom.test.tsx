@@ -33,9 +33,15 @@ describe("documents page", () => {
     await waitFor(() => expect(client.transition).toHaveBeenCalledWith("kb", "d", "v", "withdraw"));
   });
 
-  it("puts one primary upload button in the page header and no hidden native file input", async () => {
-    render(<LiveDocuments client={clientWith([doc])} kbId="kb" status={undefined} />);
-    const upload = await screen.findByRole("button", named("上传文档"));
+  it.each([
+    { state: "empty", docs: [], readyText: "暂无文档" },
+    { state: "populated", docs: [doc], readyText: doc.title },
+  ])("puts exactly one upload entry in the page header when $state", async ({ docs, readyText }) => {
+    render(<LiveDocuments client={clientWith(docs)} kbId="kb" status={undefined} />);
+    await screen.findByText(readyText);
+    const buttons = screen.getAllByRole("button", named("上传文档"));
+    expect(buttons).toHaveLength(1);
+    const upload = buttons[0]!;
     expect(upload.classList.contains("ant-btn-primary")).toBe(true);
     expect(upload.closest(".page-head")).toBeTruthy();
     expect(screen.queryByLabelText("新文档标题")).toBeNull();
