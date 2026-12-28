@@ -40,10 +40,12 @@ public class JwtAccessScopeResolver implements AccessScopeResolver {
       return Optional.empty();
     }
     var roles = roles(jwt.getClaimAsStringList("roles"));
+    UUID sessionId = null;
     if (jwt.hasClaim(AccountSessions.SESSION)) {
       // 绑定会话的令牌：角色取令牌与数据库的交集，降权立即生效；会话失效或企业不符则没有任何范围。
       var active = sessions.check(jwt);
       if (active.isEmpty() || !active.get().enterpriseId().equals(enterprise)) return Optional.empty();
+      sessionId = active.get().sessionId();
       roles.retainAll(active.get().roles());
     }
     var granted = new java.util.HashSet<>(grants.grantedKnowledgeBases(enterprise, user));
@@ -51,7 +53,7 @@ public class JwtAccessScopeResolver implements AccessScopeResolver {
       var limit = jwt.getClaimAsStringList(KB_SCOPE);
       granted.removeIf(kb -> limit == null || !limit.contains(kb.toString()));
     }
-    return Optional.of(new AccessScope(enterprise, user, granted, roles));
+    return Optional.of(new AccessScope(enterprise, user, granted, roles, sessionId));
   }
 
   private static UUID uuid(String value) {

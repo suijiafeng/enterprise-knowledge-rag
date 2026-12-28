@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.zhiku.auth.AccessScope;
+import dev.zhiku.auth.AccountRepository;
+import dev.zhiku.auth.AccountSessions;
 import dev.zhiku.auth.Role;
 import dev.zhiku.ingestion.IngestionWorker;
 import dev.zhiku.support.IntegrationTest;
@@ -41,6 +43,7 @@ class ChatTest extends IntegrationTest {
   @Autowired IngestionWorker worker;
   @Autowired TestChatModel model;
   @Autowired ChatService chat;
+  @Autowired AccountRepository accounts;
   @Autowired dev.zhiku.support.TestEmbeddingProvider embeddings;
 
   final UUID enterprise = UUID.randomUUID();
@@ -279,6 +282,35 @@ class ChatTest extends IntegrationTest {
     assertThat(frames.stream().filter(f -> f.event().equals("draft")).count()).isEqualTo(1);
     assertThat(last(frames).data().get("code").asText()).isEqualTo("ACCESS_REVOKED");
     assertThat(messages()).isZero();
+  }
+
+  @Test
+  void disablingAnAccountStopsTheNextDraftEvenWhenItsGrantIsIntact() throws Exception {
+    String auth = boundToken();
+    model.afterPiece = n -> {
+      if (n == 0) accounts.update(employee, enterprise, null, true);
+    };
+    var frames = ask(auth, "{\"kbId\":\"" + kb + "\",\"question\":\"年假有几天?\"}");
+    assertThat(names(frames)).containsExactly("start", "draft", "error");
+    assertThat(last(frames).data().get("code").asText()).isEqualTo("ACCESS_REVOKED");
+    assertThat(messages()).isZero();
+  }
+
+  @Test
+  void signingOutAfterTheFinalDraftPreventsValidationAndPersistence() throws Exception {
+    String auth = boundToken();
+    model.beforeFinish = () -> accounts.revokeAll(employee);
+    var frames = ask(auth, "{\"kbId\":\"" + kb + "\",\"question\":\"年假有几天?\"}");
+    assertThat(names(frames)).contains("draft", "error").doesNotContain("validated", "done");
+    assertThat(last(frames).data().get("code").asText()).isEqualTo("ACCESS_REVOKED");
+    assertThat(messages()).isZero();
+  }
+
+  private String boundToken() {
+    var sid = UUID.randomUUID();
+    accounts.upsert(employee, enterprise, "member-" + employee, "unused", Set.of(Role.EMPLOYEE));
+    accounts.createSession(sid, employee, UUID.randomUUID().toString(), java.time.Instant.now().plusSeconds(600));
+    return bearer(TestJwt.token(enterprise, employee, b -> b.claim(AccountSessions.SESSION, sid.toString()), TestJwt.SECRET, Role.EMPLOYEE));
   }
 
   @Test

@@ -991,7 +991,8 @@ paths:
       operationId: replaceChunks
       description: >-
         MANAGE_DOCUMENTS. Replaces every chunk of the version and re-embeds them with the configured embedding model.
-        Offsets must stay inside the normalized source. Withdrawn or deleted sources are rejected. At least one chunk.
+        Text must match the normalized source at [startOffset, endOffset), allowing whitespace normalization.
+        Only the source substring is indexed. Altered text, withdrawn or deleted sources are rejected. At least one chunk.
         The source file is not rewritten. Takes effect in retrieval immediately. 503 when no embedding model is configured.
       requestBody:
         required: true

@@ -29,7 +29,6 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
     return () => { alive = false; };
   }, [client, kbId, documentId, versionId, retry]);
 
-  const update = (key: string, text: string) => setChunks((rows) => rows?.map((row) => row.key === key ? { ...row, text } : row));
   const split = (chunk: EditableChunk) => {
     const parts = splitChunk(chunk, Math.floor(chunk.text.length / 2));
     if (!parts) {
@@ -63,7 +62,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
       setChunks(fromServer(saved));
       onSaved();
     } catch {
-      setError("保存失败。偏移必须落在原文内，且需要可用的 embedding。");
+      setError("保存失败。请检查切块是否与原文一致，或稍后重试。");
     } finally {
       setBusy(false);
     }
@@ -71,7 +70,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
 
   return (
     <section className="chunk-editor" aria-label={title} aria-busy={busy}>
-      <Typography.Text type="secondary" className="chunk-sub">保存后更新检索，原文文件不变</Typography.Text>
+      <Typography.Text type="secondary" className="chunk-sub">保存后更新检索。修改正文请上传新版本。</Typography.Text>
       {error && <Alert type="error" showIcon title={error} className="modal-alert"
         action={!chunks ? <Button size="small" onClick={() => setRetry(value => value + 1)}>重试</Button> : undefined} />}
       {!chunks && !error && <EmptyState icon="doc" title="正在读取切块" description="只显示这个版本已经入库的切块。" />}
@@ -82,7 +81,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
             <span className="chunk-seq">#{String(index).padStart(3, "0")}</span>
             <span className="chunk-tokens">[{chunk.startOffset}, {chunk.endOffset})</span>
           </div>
-          <Input.TextArea rows={3} value={chunk.text} disabled={busy} aria-label={`切块 ${index + 1}`} onChange={(event) => update(chunk.key, event.target.value)} />
+          <Input.TextArea rows={3} value={chunk.text} readOnly disabled={busy} aria-label={`切块 ${index + 1}`} />
           <Space wrap size={4} className="chunk-foot">
             <Button size="small" disabled={busy} onClick={() => split(chunk)}>拆分</Button>
             <Button size="small" disabled={busy || index === chunks.length - 1} onClick={() => merge(index)}>与下一块合并</Button>

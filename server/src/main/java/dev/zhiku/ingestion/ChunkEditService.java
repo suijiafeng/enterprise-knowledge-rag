@@ -54,26 +54,43 @@ public class ChunkEditService {
     if (gate.withdrawn() || gate.deleted()) throw ApiException.unprocessable("Withdrawn or deleted sources cannot be rechunked");
     if (drafts == null || drafts.isEmpty()) throw ApiException.unprocessable("At least one chunk is required");
     if (drafts.size() > settings.maxChunks()) throw ApiException.unprocessable("Too many chunks");
+    var blob = gate.blob();
+    if (blob == null) throw ApiException.unprocessable("Source file is missing");
+    String source;
+    try {
+      source = TextChunker.normalize(DocumentText.extract(blob.mediaType(), blob.content()));
+    } catch (DocumentText.UnreadableException e) {
+      throw ApiException.unprocessable("Source file could not be read");
+    }
+    var chunks = new ArrayList<Chunk>();
+    for (int i = 0; i < drafts.size(); i++) chunks.add(sourceChunk(i, drafts.get(i), source));
     var provider = embeddings.getIfAvailable();
     if (provider == null) throw ApiException.unavailable("Embedding model is not configured");
-    var chunks = new ArrayList<Chunk>();
-    for (int i = 0; i < drafts.size(); i++) {
-      var draft = drafts.get(i);
-      if (draft == null) throw ApiException.unprocessable("Chunk entries must not be empty");
-      var text = draft.text() == null ? "" : draft.text().strip();
-      if (text.isEmpty() || text.length() > MAX_TEXT) throw ApiException.unprocessable("Chunk text must be 1 to " + MAX_TEXT + " characters");
-      if (draft.startOffset() < 0 || draft.endOffset() <= draft.startOffset() || draft.endOffset() > gate.sourceLength()) {
-        throw ApiException.unprocessable("Chunk offsets must stay inside the source text");
-      }
-      chunks.add(new Chunk(i, draft.startOffset(), draft.endOffset(), null, text));
-    }
     var title = repository.documentTitle(versionId);
-    var ids = repository.replaceChunks(versionId, chunks, title);
     var vectors = provider.embed(chunks.stream().map(c -> ChunkContext.embedText(title, c.path(), c.text())).toList());
     int dimension = EmbeddingVectors.validate(vectors, chunks.size());
+    var ids = repository.replaceChunks(versionId, chunks, title);
     repository.insertEmbeddings(ids, vectors, provider.model(), dimension);
     audit.record(scope, "CHUNK_EDIT", "version:" + versionId, "OK", Map.of("chunks", chunks.size()));
     return views(versionId);
+  }
+
+  /** 所有版本只索引原文，避免在审核前写入改编文字、审核后继续使用。合并段落时允许空白差异。 */
+  static Chunk sourceChunk(int seq, Draft draft, String source) {
+    if (draft == null || draft.text() == null || draft.text().isBlank() || draft.text().length() > MAX_TEXT) {
+      throw ApiException.unprocessable("Chunk text must be 1 to " + MAX_TEXT + " characters");
+    }
+    int start = draft.startOffset(), end = draft.endOffset();
+    if (start < 0 || end <= start || end > source.length() || end - start > MAX_TEXT
+        || Character.isLowSurrogate(source.charAt(start)) || Character.isHighSurrogate(source.charAt(end - 1))) {
+      throw ApiException.unprocessable("Chunk offsets must stay inside the source text");
+    }
+    String original = source.substring(start, end);
+    if (!original.equals(draft.text())
+        && !original.replaceAll("\\p{javaWhitespace}+", " ").equals(draft.text().replaceAll("\\p{javaWhitespace}+", " "))) {
+      throw ApiException.unprocessable("Chunk text must match the original source");
+    }
+    return new Chunk(seq, start, end, null, original);
   }
 
   private IngestionRepository.VersionGate gate(UUID kbId, UUID documentId, UUID versionId) {

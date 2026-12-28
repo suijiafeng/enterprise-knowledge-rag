@@ -177,6 +177,15 @@ public class AccountSessions {
     return active;
   }
 
+  /** 流式任务直接核对原登录会话，不能复用请求开始时的缓存，也不能取得新授予的角色。 */
+  public boolean stillPermits(AccessScope scope, KnowledgeBaseAction action) {
+    if (scope.sessionId() == null) return settings.devTokens() && RolePolicy.allows(scope.roles(), action);
+    return accounts.active(scope.userId(), scope.sessionId())
+        .filter(active -> active.enterpriseId().equals(scope.enterpriseId()))
+        .map(active -> RolePolicy.allows(scope.roles().stream().filter(active.roles()::contains).toList(), action))
+        .orElse(false);
+  }
+
   private Issued issue(AccountRepository.Account a, UUID session, String refresh, Instant refreshExpires) {
     var jwtEncoder = encoder.getIfAvailable();
     if (jwtEncoder == null) throw ApiException.unavailable("Token signing is not configured");

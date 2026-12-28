@@ -3,6 +3,7 @@ package dev.zhiku.chat;
 import static dev.zhiku.auth.KnowledgeBaseAction.ASK_AND_CITE;
 
 import dev.zhiku.auth.AccessScope;
+import dev.zhiku.auth.AccountSessions;
 import dev.zhiku.auth.GrantLookup;
 import dev.zhiku.config.ConfigService;
 import dev.zhiku.chat.ChatModel.Message;
@@ -54,6 +55,7 @@ public class ChatService {
   private final RetrievalService retrieval;
   private final DocumentService documents;
   private final GrantLookup grants;
+  private final AccountSessions sessions;
   private final ObjectProvider<ChatModel> models;
   private final ChatRepository repository;
   private final ChatSettings settings;
@@ -64,7 +66,8 @@ public class ChatService {
 
   public ChatService(RetrievalService retrieval, DocumentService documents, GrantLookup grants, ObjectProvider<ChatModel> models,
       ChatRepository repository, ChatSettings settings, TransactionTemplate tx, FeedbackRepository feedback, ConfigService configs,
-      QueryRewriter rewriter) {
+      QueryRewriter rewriter, AccountSessions sessions) {
+    this.sessions = sessions;
     this.rewriter = rewriter;
     this.configs = configs;
     this.feedback = feedback;
@@ -181,6 +184,10 @@ public class ChatService {
       record(turn, "cancelled", null);
       return;
     }
+    if (!sessions.stillPermits(scope, ASK_AND_CITE)) {
+      fail(turn, sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId);
+      return;
+    }
     // 疑似个人敏感号码：不检索、不调用模型，只保存隐藏号码后的问题。
     var sensitive = SensitiveInput.detect(question);
     if (sensitive.isPresent()) {
@@ -249,11 +256,13 @@ public class ChatService {
     turn.modelStarted()[0] = Instant.now();
     try {
       model.stream(messages, token -> {
-        // 披露更多草稿前重新读取授权和效力（每个重新检查间隔内最多一次）。
+        // 每一段输出都核对原登录会话。知识库、原文与前文依赖仍按配置的间隔复核。
         if (System.nanoTime() - lastCheck[0] >= settings.recheckInterval().toNanos()) {
           lastCheck[0] = System.nanoTime();
           var code = recheck(scope, kbId, sources, conversationId, context);
           if (code != null) throw new Stopped(code);
+        } else if (!sessions.stillPermits(scope, ASK_AND_CITE)) {
+          throw new Stopped("ACCESS_REVOKED");
         }
         if (answer.length() + token.length() > settings.maxAnswerChars()) throw new Stopped("ANSWER_TOO_LONG");
         answer.append(token);
@@ -322,6 +331,10 @@ public class ChatService {
           "title", s.title(), "excerpt", excerpt(s.text()), "index", i + 1, "cited", cited.contains(i + 1)));
     }
     var support = CitationSupport.check(text, sources.stream().map(Candidate::searchText).toList());
+    if (!sessions.stillPermits(scope, ASK_AND_CITE)) {
+      error(sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId, traceId);
+      return;
+    }
     sink.send("validated", Map.of("citations", citations, "validation", "metadata-only", "support", supportView(support)));
     retrieval.recordGeneration(turn.traceId(), Stage.timed("generation", "上下文与生成", "success", turn.modelStarted()[0],
         "入模 " + sources.size() + " 块" + (squeezedOut == 0 ? "" : "（预算挤出 " + squeezedOut + " 块）")
@@ -336,7 +349,8 @@ public class ChatService {
     done.put("messageId", stored[1].toString());
     done.put("traceId", turn.traceId().toString());
     done.put("latencyMs", (System.nanoTime() - startedAt) / 1_000_000);
-    sink.send("done", done);
+    if (sessions.stillPermits(scope, ASK_AND_CITE)) sink.send("done", done);
+    else error(sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId, traceId);
   }
 
   /**
@@ -439,7 +453,8 @@ public class ChatService {
    * 仍然可用；返回停止码，若回答仍可披露则返回 null。
    */
   private String recheck(AccessScope scope, UUID kbId, List<Candidate> sources, UUID conversationId, List<MessageView> context) {
-    var fresh = new AccessScope(scope.enterpriseId(), scope.userId(), grants.grantedKnowledgeBases(scope.enterpriseId(), scope.userId()), scope.roles());
+    if (!sessions.stillPermits(scope, ASK_AND_CITE)) return "ACCESS_REVOKED";
+    var fresh = new AccessScope(scope.enterpriseId(), scope.userId(), grants.grantedKnowledgeBases(scope.enterpriseId(), scope.userId()), scope.roles(), scope.sessionId());
     if (!fresh.permits(scope.enterpriseId(), kbId, ASK_AND_CITE)) return "ACCESS_REVOKED";
     var eligible = new HashSet<>(documents.eligibleVersionIds(fresh, kbId, Instant.now()));
     if (!sources.stream().allMatch(s -> eligible.contains(s.versionId()))) return "SOURCE_UNAVAILABLE";

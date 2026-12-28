@@ -159,12 +159,16 @@ export function ZhikuWidget({
     const key = context.current;
     const restoreToken = tokenGetter.current;
     if (pending) {
+      const restore = new AbortController();
+      controller.current = restore;
       void lookupChatRequest({
         endpoint,
         requestId: pending.requestId,
+        signal: restore.signal,
         ...(restoreToken ? { getAccessToken: () => restoreToken() } : {}),
       }).then((view) => {
-        if (key !== context.current || !view || view.hidden || recoveryAction(view.status) !== "show" || !view.answer) return;
+        if (restore.signal.aborted || key !== context.current || loadPending(knowledgeBaseId)?.requestId !== pending.requestId) return;
+        if (!view || view.hidden || recoveryAction(view.status) !== "show" || !view.answer) return;
         clearPending();
         if (view.conversationId) conversation.current = view.conversationId;
         setTurns([{
@@ -192,6 +196,8 @@ export function ZhikuWidget({
     if (!q || running) return;
     const id = Date.now();
     const key = context.current;
+    // 用户已经开始新问题，迟到的恢复结果不能改写对话或清除新请求编号。
+    controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
     followBottom.current = true;

@@ -105,24 +105,20 @@ public class IngestionRepository {
 
   public record StoredChunk(UUID id, int seq, int startOffset, int endOffset, String text) {}
 
-  public record VersionGate(int sourceLength, boolean withdrawn, boolean deleted) {}
+  public record VersionGate(Blob blob, boolean withdrawn, boolean deleted) {}
 
   /** 版本必须属于该知识库的该文档。不存在时 empty。 */
   public Optional<VersionGate> versionGate(UUID kbId, UUID documentId, UUID versionId) {
     var rows = jdbc.query("""
-        SELECT d.deleted_at IS NOT NULL AS deleted, v.withdrawn_at IS NOT NULL AS withdrawn, b.content
+        SELECT d.deleted_at IS NOT NULL AS deleted, v.withdrawn_at IS NOT NULL AS withdrawn, b.media_type, b.content
         FROM content_version v
         JOIN document d ON d.id = v.document_id
         LEFT JOIN content_blob b ON b.version_id = v.id
         WHERE v.id = ? AND v.document_id = ? AND d.kb_id = ?
         """, (rs, i) -> {
           var bytes = rs.getBytes("content");
-          int length = 0;
-          if (bytes != null) {
-            var text = TextChunker.normalize(new String(bytes, java.nio.charset.StandardCharsets.UTF_8).replaceFirst("^﻿", ""));
-            length = text.length();
-          }
-          return new VersionGate(length, rs.getBoolean("withdrawn"), rs.getBoolean("deleted"));
+          var blob = bytes == null ? null : new Blob(rs.getString("media_type"), bytes);
+          return new VersionGate(blob, rs.getBoolean("withdrawn"), rs.getBoolean("deleted"));
         }, versionId, documentId, kbId);
     return rows.stream().findFirst();
   }

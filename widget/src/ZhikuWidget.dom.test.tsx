@@ -205,6 +205,35 @@ describe("widget scrolling", () => {
 });
 
 describe("widget context switch", () => {
+  it("ignores a delayed recovery when the user already asked a new question in the same knowledge base", async () => {
+    const storageKey = "zhiku.widget.pending";
+    sessionStorage.setItem(storageKey, JSON.stringify({ requestId: "old", kbId: "kb-a", question: "先前的问题" }));
+    let restore!: (value: Response) => void;
+    const delayed = new Promise<Response>(resolve => { restore = resolve; });
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => init.method === "GET" ? delayed : pendingStream(init.signal));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("问题"), { target: { value: "新的提问" } });
+    fireEvent.click(screen.getByText("发送"));
+    await screen.findByText("年假");
+    const current = sessionStorage.getItem(storageKey);
+    expect(current).toContain("新的提问");
+    await act(async () => {
+      restore(Response.json({ status: "complete", answer: "先前的回答", conversationId: "old-conversation" }));
+    });
+    expect(screen.queryByText("先前的回答")).toBeNull();
+    expect(screen.getByText("新的提问")).toBeTruthy();
+    expect(screen.getByText("年假")).toBeTruthy();
+    expect(sessionStorage.getItem(storageKey)).toBe(current);
+    fireEvent.click(screen.getByRole("button", { name: "停止生成" }));
+    await screen.findByText("已停止，未完成的回答已丢弃。");
+    fireEvent.change(screen.getByLabelText("问题"), { target: { value: "继续提问" } });
+    fireEvent.click(screen.getByText("发送"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1].body)).conversationId).toBeUndefined();
+  });
+
   it("drops the conversation and aborts the in-flight request when the host switches knowledge base", async () => {
     const calls: { kbId: string; conversationId?: string; signal: AbortSignal | null | undefined }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {

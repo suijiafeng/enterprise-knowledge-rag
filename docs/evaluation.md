@@ -14,7 +14,7 @@
 
 运行会记下当时的切块窗口（部署配置 `chunk-max-chars` / `chunk-overlap`，策略名 `fixed-overlap`）。把切块策略设成别的值会返回 422。评测运行不会整库重建索引。
 
-文档页「编辑切块」调用 `GET/PUT /api/knowledge-bases/{kbId}/documents/{documentId}/versions/{versionId}/chunks`（管理文档权限）。可以改文字、从中间拆开、与下一块合并、删除。保存后用当前 embedding 模型重写该版本的切块向量，检索立刻使用新向量。偏移必须落在规范化原文内；原文文件不改。撤回或已删除的版本不能改。没有 embedding 模型时保存返回 503。
+文档页「编辑切块」调用 `GET/PUT /api/knowledge-bases/{kbId}/documents/{documentId}/versions/{versionId}/chunks`（管理文档权限）。可以拆分、与下一块合并、删除。保存时服务端核对原文区间，只用原文生成向量，检索立即使用新向量。修改正文需上传新版本并走发布流程。内容不匹配、撤回或已删除的版本返回 422。没有 embedding 模型时保存返回 503。
 
 指标（分母不含来源失效和无法映射到当前切块的用例；没测到的值是空，不是 0）：
 

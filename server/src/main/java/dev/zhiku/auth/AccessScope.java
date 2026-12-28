@@ -4,10 +4,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /** 纯策略值，不是认证实现。值必须来自可信身份。 */
-public record AccessScope(UUID enterpriseId, UUID userId, Set<UUID> knowledgeBaseIds, Set<Role> roles) {
+public record AccessScope(UUID enterpriseId, UUID userId, Set<UUID> knowledgeBaseIds, Set<Role> roles, UUID sessionId) {
   public AccessScope {
     knowledgeBaseIds = knowledgeBaseIds == null ? Set.of() : Set.copyOf(knowledgeBaseIds);
     roles = roles == null ? Set.of() : Set.copyOf(roles);
+  }
+
+  public AccessScope(UUID enterpriseId, UUID userId, Set<UUID> knowledgeBaseIds, Set<Role> roles) {
+    this(enterpriseId, userId, knowledgeBaseIds, roles, null);
   }
 
   /** 无角色的范围：可通过知识库检查，但不能执行任何需要角色的操作。 */

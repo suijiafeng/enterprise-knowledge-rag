@@ -59,14 +59,25 @@ class ChunkEditTest extends IntegrationTest {
   }
 
   @Test
-  void editSplitAndDeleteThenTheNewTextIsWhatGetsEmbedded() throws Exception {
+  void rejectChangedTextBeforeReplacingPublishedChunks() throws Exception {
+    var body = """
+        {"chunks":[{"text":"报销需要五张发票。","startOffset":0,"endOffset":9}]}
+        """;
+    mvc.perform(as(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId))
+        .contentType("application/json").content(body)).andExpect(status().isUnprocessableEntity());
+    assertThat(jdbc.queryForObject("SELECT c.text FROM chunk c JOIN chunk_embedding e ON c.id = e.chunk_id WHERE c.version_id = ?",
+        String.class, versionId)).isEqualTo(SOURCE);
+  }
+
+  @Test
+  void splitAndDeleteUsingOnlyTheSourceText() throws Exception {
     mvc.perform(as(get("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId)))
         .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].text").value(SOURCE));
     var body = """
         {"chunks":[
-          {"text":"报销需要三张发票","startOffset":0,"endOffset":9},
-          {"text":"只在编辑后的切块里出现的口令紫藤","startOffset":9,"endOffset":16}
+          {"text":"报销需要三张发票。","startOffset":0,"endOffset":9},
+          {"text":"年假另有规定。","startOffset":9,"endOffset":16}
         ]}
         """;
     mvc.perform(as(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId))
@@ -74,13 +85,13 @@ class ChunkEditTest extends IntegrationTest {
         .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM chunk_embedding e JOIN chunk c ON c.id = e.chunk_id WHERE c.version_id = ?", Integer.class, versionId)).isEqualTo(2);
     var kept = """
-        {"chunks":[{"text":"只在编辑后的切块里出现的口令紫藤","startOffset":9,"endOffset":16}]}
+        {"chunks":[{"text":"年假另有规定。","startOffset":9,"endOffset":16}]}
         """;
     mvc.perform(as(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId))
         .contentType("application/json").content(kept)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     var found = mvc.perform(as(post("/api/knowledge-bases/{kb}/retrieval-debug", kb)).contentType("application/json")
-        .content("{\"query\":\"口令紫藤\",\"k\":1}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-    assertThat(json.readTree(found).get("candidates").get(0).get("text").asText()).contains("口令紫藤");
+        .content("{\"query\":\"年假\",\"k\":1}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    assertThat(json.readTree(found).get("candidates").get(0).get("text").asText()).isEqualTo("年假另有规定。");
     mvc.perform(as(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId))
         .contentType("application/json").content("{\"chunks\":[{\"text\":\"越界\",\"startOffset\":0,\"endOffset\":999}]}")).andExpect(status().isUnprocessableEntity());
     mvc.perform(as(get("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId), UUID.randomUUID(), Role.EMPLOYEE))

@@ -15,12 +15,16 @@ describe("chunk editor recovery and pending state", () => {
     const client = { chunks: vi.fn(async () => chunks), saveChunks: vi.fn(() => new Promise<ChunkView[]>(r => { resolve = r; })) } as unknown as ApiClient;
     render(<ChunkEditor {...props} client={client} />);
     const input = await screen.findByLabelText("切块 1") as HTMLTextAreaElement;
-    fireEvent.change(input, { target: { value: "已修改的内容。" } });
+    expect(input.readOnly).toBe(true);
+    fireEvent.click(screen.getByRole("button", named("拆分")));
+    const splitInput = await screen.findByLabelText("切块 1") as HTMLTextAreaElement;
+    expect(splitInput.value).toBe("虚构文档");
     fireEvent.click(screen.getByRole("button", { name: "保存并重新向量化" }));
     await waitFor(() => expect(client.saveChunks).toHaveBeenCalledTimes(1));
-    expect(input.disabled).toBe(true);
-    expect((screen.getByRole("button", named("拆分")) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", named("删除")) as HTMLButtonElement).disabled).toBe(true);
+    expect(splitInput.disabled).toBe(true);
+    for (const name of ["拆分", "删除"]) {
+      for (const button of screen.getAllByRole("button", named(name))) expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
     await act(async () => resolve(chunks));
     expect((screen.getByLabelText("切块 1") as HTMLTextAreaElement).disabled).toBe(false);
   });
