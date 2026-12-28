@@ -50,11 +50,11 @@ describe("upload document modal", () => {
     await waitFor(() => expect(ok().hasAttribute("disabled")).toBe(false));
     fireEvent.click(ok());
     await waitFor(() => expect(onUploaded).toHaveBeenCalledWith("差旅办法", true));
-    expect(client.createDocument).toHaveBeenCalledWith("kb", "差旅办法");
-    expect(client.createVersion).toHaveBeenCalledWith("kb", "new-doc", expect.objectContaining({ versionLabel: "v1" }));
-    expect(client.upload).toHaveBeenCalledWith("kb", "new-doc", "new-version", file);
+    expect(client.createDocument).toHaveBeenCalledWith("kb", "差旅办法", expect.any(String));
+    expect(client.createVersion).toHaveBeenCalledWith("kb", "new-doc", expect.objectContaining({ versionLabel: "v1" }), expect.any(String));
+    expect(client.upload).toHaveBeenCalledWith("kb", "new-doc", "new-version", file, expect.any(String));
     expect(client.transition).toHaveBeenCalledTimes(1);
-    expect(client.transition).toHaveBeenCalledWith("kb", "new-doc", "new-version", "publish");
+    expect(client.transition).toHaveBeenCalledWith("kb", "new-doc", "new-version", "publish", expect.any(String));
   });
 
   it("连续提交时只校验并上传一次", async () => {
@@ -76,6 +76,7 @@ describe("upload document modal", () => {
 
   it("重试只补做失败的步骤，不重复建文档、建版本或上传", async () => {
     const client = clientWith({
+      createDocument: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ id: "new-doc" }),
       createVersion: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ id: "v" }),
       upload: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ jobId: "j" }),
       transition: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined),
@@ -85,17 +86,19 @@ describe("upload document modal", () => {
     pick("资料.md");
     const submit = screen.getByRole("button", { name: /上传并发布/ });
     await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
-    for (const step of ["新建版本", "上传内容", "发布"]) {
+    for (const step of ["新建文档", "新建版本", "上传内容", "发布"]) {
       fireEvent.click(submit);
       await screen.findByText(new RegExp(step + "失败"));
     }
     fireEvent.click(submit);
     await waitFor(() => expect(onUploaded).toHaveBeenCalledWith("资料", true));
-    expect(client.createDocument).toHaveBeenCalledTimes(1);
-    expect(client.createVersion).toHaveBeenCalledTimes(2);
-    expect(client.upload).toHaveBeenCalledTimes(2);
-    expect(client.transition).toHaveBeenCalledTimes(2);
-    expect(client.transition).toHaveBeenLastCalledWith("kb", "new-doc", "v", "publish");
+    for (const method of [client.createDocument, client.createVersion, client.upload, client.transition]) {
+      const calls = vi.mocked(method).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0]!.at(-1)).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(calls[1]!.at(-1)).toBe(calls[0]!.at(-1));
+    }
+    expect(client.transition).toHaveBeenLastCalledWith("kb", "new-doc", "v", "publish", expect.any(String));
   });
 
   it("only uploads when the deployment requires a separate approval", async () => {

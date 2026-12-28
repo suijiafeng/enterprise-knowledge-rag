@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -42,14 +43,16 @@ class DocumentController {
 
   @PostMapping("/documents")
   @ResponseStatus(HttpStatus.CREATED)
-  Created create(@PathVariable UUID kbId, @Valid @RequestBody CreateDocumentRequest request) {
-    return new Created(service.createDocument(kbId, request.title().strip()));
+  Created create(@PathVariable UUID kbId, @Valid @RequestBody CreateDocumentRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID requestId) {
+    return new Created(service.createDocument(kbId, request.title().strip(), requestId));
   }
 
   @PostMapping("/documents/{documentId}/versions")
   @ResponseStatus(HttpStatus.CREATED)
-  Created createVersion(@PathVariable UUID kbId, @PathVariable UUID documentId, @Valid @RequestBody CreateVersionRequest request) {
-    return new Created(service.createVersion(kbId, documentId, request.versionLabel().strip(), request.effectiveFrom(), request.effectiveUntil()));
+  Created createVersion(@PathVariable UUID kbId, @PathVariable UUID documentId, @Valid @RequestBody CreateVersionRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID requestId) {
+    return new Created(service.createVersion(kbId, documentId, request.versionLabel().strip(), request.effectiveFrom(), request.effectiveUntil(), requestId));
   }
 
   @PostMapping("/documents/{documentId}/versions/{versionId}/approve")
@@ -60,8 +63,9 @@ class DocumentController {
 
   @PostMapping("/documents/{documentId}/versions/{versionId}/publish")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  void publish(@PathVariable UUID kbId, @PathVariable UUID documentId, @PathVariable UUID versionId) {
-    service.publish(kbId, documentId, versionId);
+  void publish(@PathVariable UUID kbId, @PathVariable UUID documentId, @PathVariable UUID versionId,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID requestId) {
+    service.publish(kbId, documentId, versionId, requestId);
   }
 
   @PostMapping("/documents/{documentId}/versions/{versionId}/withdraw")

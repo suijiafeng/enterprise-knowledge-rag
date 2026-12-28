@@ -37,7 +37,7 @@ public class IngestionService {
 
   /** 在同一事务中保存文件和一个排队任务；解析稍后在 worker 中进行。 */
   @Transactional
-  public UUID upload(UUID kbId, UUID documentId, UUID versionId, MultipartFile file) throws IOException {
+  public UUID upload(UUID kbId, UUID documentId, UUID versionId, MultipartFile file, UUID requestId) throws IOException {
     var scope = access.require(kbId, MANAGE_DOCUMENTS);
     var version = documents.findVersion(kbId, documentId, versionId).orElseThrow(ApiException::forbidden);
     if (version.withdrawn()) throw ApiException.conflict("Version is withdrawn");
@@ -48,9 +48,15 @@ public class IngestionService {
     var accepted = UploadValidator.validate(file.getOriginalFilename(), bytes);
     // 上面的校验可能耗时较长；期间已提交的删除必须优先（清理之后不再写入内容）。
     if (!documents.lockLiveDocument(documentId)) throw ApiException.forbidden();
-    if (!repository.lockForWrite(documentId, versionId, true)) throw ApiException.conflict("Only draft versions accept uploads");
-    if (repository.hasBlob(versionId)) throw ApiException.conflict("Version content already uploaded; create a new version");
-    repository.insertBlob(versionId, accepted, bytes, scope.userId());
+    boolean draft = repository.lockForWrite(documentId, versionId, true);
+    if (!draft || repository.hasBlob(versionId)) {
+      if (requestId != null) {
+        var existing = repository.uploadedJob(versionId, accepted, scope.userId(), requestId);
+        if (existing.isPresent()) return existing.get();
+      }
+      throw ApiException.conflict(draft ? "Version content already uploaded; create a new version" : "Only draft versions accept uploads");
+    }
+    repository.insertBlob(versionId, accepted, bytes, scope.userId(), requestId);
     var jobId = repository.enqueue(versionId);
     if (embeddings.getIfAvailable() == null) repository.noteWaitingForEmbedding(versionId);
     audit.record(scope, "CONTENT_UPLOAD", "version:" + versionId, "OK",

@@ -54,22 +54,38 @@ public class DocumentRepository {
         instant(rs, "document_created_at"));
   }
 
-  public void insertDocument(UUID id, UUID kbId, String title, UUID createdBy) {
-    jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, ?, ?)", id, kbId, title, createdBy);
+  public boolean insertDocument(UUID id, UUID kbId, String title, UUID createdBy, UUID requestId) {
+    return jdbc.update("""
+        INSERT INTO document (id, kb_id, title, created_by, creation_request_id)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+        """, id, kbId, title, createdBy, requestId) == 1;
+  }
+
+  public Optional<UUID> createdDocument(UUID kbId, String title, UUID createdBy, UUID requestId) {
+    return jdbc.queryForList("""
+        SELECT id FROM document WHERE kb_id = ? AND created_by = ? AND creation_request_id = ?
+          AND title = ? AND deleted_at IS NULL FOR SHARE
+        """, UUID.class, kbId, createdBy, requestId, title).stream().findFirst();
   }
 
   public boolean documentInKnowledgeBase(UUID documentId, UUID kbId) {
     return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM document WHERE id = ? AND kb_id = ? AND deleted_at IS NULL)", Boolean.class, documentId, kbId));
   }
 
-  public boolean labelTaken(UUID documentId, String label) {
-    return Boolean.TRUE.equals(jdbc.queryForObject(
-        "SELECT EXISTS (SELECT 1 FROM content_version WHERE document_id = ? AND version_label = ?)", Boolean.class, documentId, label));
+  public boolean insertVersion(UUID id, UUID documentId, String label, Instant from, Instant until, UUID createdBy, UUID requestId) {
+    return jdbc.update("""
+        INSERT INTO content_version (id, document_id, version_label, effective_from, effective_until, created_by, creation_request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+        """, id, documentId, label, Timestamp.from(from), until == null ? null : Timestamp.from(until), createdBy, requestId) == 1;
   }
 
-  public void insertVersion(UUID id, UUID documentId, String label, Instant from, Instant until, UUID createdBy) {
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, effective_until, created_by) VALUES (?, ?, ?, ?, ?, ?)",
-        id, documentId, label, Timestamp.from(from), until == null ? null : Timestamp.from(until), createdBy);
+  public Optional<UUID> createdVersion(UUID documentId, String label, Instant from, Instant until, UUID createdBy, UUID requestId) {
+    return jdbc.queryForList("""
+        SELECT id FROM content_version WHERE document_id = ? AND created_by = ? AND creation_request_id = ?
+          AND version_label = ? AND effective_from = ? AND effective_until IS NOT DISTINCT FROM ?
+          AND withdrawn_at IS NULL FOR SHARE
+        """, UUID.class, documentId, createdBy, requestId, label, Timestamp.from(from),
+        until == null ? null : Timestamp.from(until)).stream().findFirst();
   }
 
   public Optional<VersionRow> findVersion(UUID kbId, UUID documentId, UUID versionId) {
@@ -90,9 +106,19 @@ public class DocumentRepository {
         + "AND EXISTS (SELECT 1 FROM content_blob WHERE version_id = content_version.id)", by, versionId);
   }
 
-  public int publish(UUID versionId, UUID by) {
-    return jdbc.update("UPDATE content_version SET published_by = ?, published_at = now() WHERE id = ? AND approved_at IS NOT NULL AND published_at IS NULL AND withdrawn_at IS NULL "
-        + "AND EXISTS (SELECT 1 FROM content_blob WHERE version_id = content_version.id)", by, versionId);
+  public int publish(UUID versionId, UUID by, UUID requestId) {
+    return jdbc.update("""
+        UPDATE content_version SET published_by = ?, published_at = now(), publication_request_id = ?
+        WHERE id = ? AND approved_at IS NOT NULL AND published_at IS NULL AND withdrawn_at IS NULL
+          AND EXISTS (SELECT 1 FROM content_blob WHERE version_id = content_version.id)
+        """, by, requestId, versionId);
+  }
+
+  public boolean alreadyPublished(UUID versionId, UUID by, UUID requestId) {
+    return !jdbc.queryForList("""
+        SELECT 1 FROM content_version WHERE id = ? AND published_by = ? AND publication_request_id = ?
+          AND published_at IS NOT NULL AND withdrawn_at IS NULL FOR SHARE
+        """, Integer.class, versionId, by, requestId).isEmpty();
   }
 
   public int withdraw(UUID versionId) {

@@ -552,11 +552,13 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
     post:
       operationId: createDocument
+      parameters: [{$ref: '#/components/parameters/documentRequest'}]
       description: Requires grant + MANAGE_DOCUMENTS (KB_OPERATOR). Audited.
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [title], properties: {title: {type: string, maxLength: 200}}}}}}
       responses:
         '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Created'}}}}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
   /api/knowledge-bases/{kbId}/documents/{documentId}:
     parameters: [{$ref: '#/components/parameters/kbId'}, {name: documentId, in: path, required: true, schema: {type: string, format: uuid}}]
@@ -576,6 +578,7 @@ paths:
     parameters: [{$ref: '#/components/parameters/kbId'}, {name: documentId, in: path, required: true, schema: {type: string, format: uuid}}]
     post:
       operationId: createVersion
+      parameters: [{$ref: '#/components/parameters/documentRequest'}]
       description: Business dates are local dates in zhiku.business.time-zone (Asia/Shanghai), stored as UTC; interval is [from, until).
       requestBody:
         required: true
@@ -601,6 +604,7 @@ paths:
       - {name: transition, in: path, required: true, schema: {type: string, enum: [approve, publish, withdraw]}}
     post:
       operationId: transitionVersion
+      parameters: [{$ref: '#/components/parameters/documentRequest'}]
       description: >-
         MANAGE_DOCUMENTS. Audited. Approval and publication require uploaded content, independently of indexing.
         Invalid state returns 409. By default (zhiku.document.require-approval=false) publish also
@@ -617,6 +621,7 @@ paths:
       - {name: versionId, in: path, required: true, schema: {type: string, format: uuid}}
     put:
       operationId: uploadContent
+      parameters: [{$ref: '#/components/parameters/documentRequest'}]
       description: >-
         MANAGE_DOCUMENTS. .md/.markdown/.txt (UTF-8, no binary control characters), .pdf (text layer only; scanned or
         encrypted PDFs are 422) or .docx (headings become Markdown headings, tables become rows; legacy .doc is 422). The type
@@ -1050,6 +1055,16 @@ paths:
                     versionId: {type: string, format: uuid}
 components:
   parameters:
+    documentRequest:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: {type: string, format: uuid}
+      description: >-
+        Optional retry key scoped to the signed-in operator, operation and parent resource.
+        Supported for creating documents and versions, uploading content and publishing.
+        An identical retry returns the original result without repeating the write or audit.
+        Changed metadata or file name/content conflicts (409). Access and withdrawal are checked again.
     kbId: {name: kbId, in: path, required: true, schema: {type: string, format: uuid}}
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}

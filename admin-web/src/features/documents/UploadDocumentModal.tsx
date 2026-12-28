@@ -1,6 +1,7 @@
 import { Alert, Checkbox, DatePicker, Form, Input, Modal, Select, Upload } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useRef, useState } from "react";
+import { newRequestId } from "../../api/chatStream";
 import { ApiError, type ApiClient, type DocumentInfo } from "../../api/client";
 
 const NEW = "__new__";
@@ -45,8 +46,9 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
   const [error, setError] = useState<string>();
   const progress = useRef<{
     key: string;
-    docId: string;
-    version?: { key: string; id: string; uploaded?: File };
+    requestId: string;
+    docId?: string;
+    version?: { key: string; requestId: string; id?: string; uploaded?: File };
   }>(undefined);
   const target = Form.useWatch("target", form);
   const selectable = docs.filter((d) => !d.deletion);
@@ -82,9 +84,11 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
       const title = existing?.title ?? (values.title?.trim() || titleFromFile(file.name));
       const key = JSON.stringify([kbId, values.target, title]);
       if (progress.current?.key !== key) {
-        progress.current = { key, docId: existing?.id ?? (await client.createDocument(kbId, title)).id };
+        // 先保留请求号，服务端已提交但响应丢失时仍能查回同一条记录。
+        progress.current = { key, requestId: newRequestId() };
       }
       const doc = progress.current;
+      doc.docId ??= existing?.id ?? (await client.createDocument(kbId, title, doc.requestId)).id;
       const { docId } = doc;
       step = "新建版本";
       const from = values.effectiveFrom.format("YYYY-MM-DD");
@@ -92,13 +96,13 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
       const params = { versionLabel: values.versionLabel.trim(), effectiveFrom: from, ...(until ? { effectiveUntil: until } : {}) };
       const versionKey = JSON.stringify(params);
       if (doc.version?.key !== versionKey) {
-        const { id } = await client.createVersion(kbId, docId, params);
-        doc.version = { key: versionKey, id };
+        doc.version = { key: versionKey, requestId: newRequestId() };
       }
       const version = doc.version;
+      version.id ??= (await client.createVersion(kbId, docId, params, version.requestId)).id;
       step = "上传内容";
       if (!version.uploaded) {
-        await client.upload(kbId, docId, version.id, file);
+        await client.upload(kbId, docId, version.id, file, version.requestId);
         version.uploaded = file;
       } else if (version.uploaded !== file) {
         setError("该版本已有文件，请更换版本号再上传新文件");
@@ -107,7 +111,7 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
       const publish = !requireApproval && values.publish !== false;
       if (publish) {
         step = "发布";
-        await client.transition(kbId, docId, version.id, "publish");
+        await client.transition(kbId, docId, version.id, "publish", version.requestId);
       }
       onUploaded(title, publish);
     } catch (e) {

@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -26,8 +27,8 @@ class IngestionController {
   @PutMapping(path = "/content", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.ACCEPTED)
   Map<String, UUID> upload(@PathVariable UUID kbId, @PathVariable UUID documentId, @PathVariable UUID versionId,
-      @RequestPart("file") MultipartFile file) throws IOException {
-    return Map.of("jobId", service.upload(kbId, documentId, versionId, file));
+      @RequestPart("file") MultipartFile file, @RequestHeader(value = "Idempotency-Key", required = false) UUID requestId) throws IOException {
+    return Map.of("jobId", service.upload(kbId, documentId, versionId, file, requestId));
   }
 
   @PostMapping("/reindex")

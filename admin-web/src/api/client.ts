@@ -579,23 +579,26 @@ export function createClient(token: string | TokenSource | undefined, fetchImpl:
   const e = encodeURIComponent;
   const kb = (id: string) => `/api/knowledge-bases/${e(id)}`;
   const version = (kbId: string, doc: string, v: string) => `${kb(kbId)}/documents/${e(doc)}/versions/${e(v)}`;
-  const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const requestKey = (key?: string): Record<string, string> => key ? { "Idempotency-Key": key } : {};
+  const post = (body: unknown, key?: string): RequestInit => ({
+    method: "POST", headers: { "Content-Type": "application/json", ...requestKey(key) }, body: JSON.stringify(body),
+  });
 
   return {
     raw,
     status: () => request<Status>("/api/status"),
     knowledgeBases: () => request<KnowledgeBase[]>("/api/knowledge-bases"),
     documents: (kbId: string) => request<DocumentInfo[]>(`${kb(kbId)}/documents`),
-    createDocument: (kbId: string, title: string) => request<{ id: string }>(`${kb(kbId)}/documents`, post({ title })),
+    createDocument: (kbId: string, title: string, key?: string) => request<{ id: string }>(`${kb(kbId)}/documents`, post({ title }, key)),
     deleteDocument: (kbId: string, doc: string) => request<void>(`${kb(kbId)}/documents/${e(doc)}`, { method: "DELETE" }),
-    createVersion: (kbId: string, doc: string, body: { versionLabel: string; effectiveFrom: string; effectiveUntil?: string }) =>
-      request<{ id: string }>(`${kb(kbId)}/documents/${e(doc)}/versions`, post(body)),
-    transition: (kbId: string, doc: string, v: string, action: "approve" | "publish" | "withdraw") =>
-      request<void>(`${version(kbId, doc, v)}/${action}`, { method: "POST" }),
-    upload: (kbId: string, doc: string, v: string, file: File) => {
+    createVersion: (kbId: string, doc: string, body: { versionLabel: string; effectiveFrom: string; effectiveUntil?: string }, key?: string) =>
+      request<{ id: string }>(`${kb(kbId)}/documents/${e(doc)}/versions`, post(body, key)),
+    transition: (kbId: string, doc: string, v: string, action: "approve" | "publish" | "withdraw", key?: string) =>
+      request<void>(`${version(kbId, doc, v)}/${action}`, { method: "POST", headers: requestKey(key) }),
+    upload: (kbId: string, doc: string, v: string, file: File, key?: string) => {
       const form = new FormData();
       form.append("file", file);
-      return request<{ jobId: string }>(`${version(kbId, doc, v)}/content`, { method: "PUT", body: form });
+      return request<{ jobId: string }>(`${version(kbId, doc, v)}/content`, { method: "PUT", body: form, headers: requestKey(key) });
     },
     reindex: (kbId: string, doc: string, v: string) => request<void>(`${version(kbId, doc, v)}/reindex`, { method: "POST" }),
     chunks: (kbId: string, doc: string, v: string) => request<ChunkView[]>(`${version(kbId, doc, v)}/chunks`),

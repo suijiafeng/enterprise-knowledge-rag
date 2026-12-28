@@ -34,9 +34,20 @@ public class IngestionRepository {
     return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM content_blob WHERE version_id = ?)", Boolean.class, versionId));
   }
 
-  public void insertBlob(UUID versionId, UploadValidator.Accepted file, byte[] bytes, UUID uploadedBy) {
-    jdbc.update("INSERT INTO content_blob (version_id, media_type, file_name, byte_size, sha256, content, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        versionId, file.mediaType(), file.fileName(), bytes.length, file.sha256(), bytes, uploadedBy);
+  public void insertBlob(UUID versionId, UploadValidator.Accepted file, byte[] bytes, UUID uploadedBy, UUID requestId) {
+    jdbc.update("""
+        INSERT INTO content_blob (version_id, media_type, file_name, byte_size, sha256, content, uploaded_by, upload_request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, versionId, file.mediaType(), file.fileName(), bytes.length, file.sha256(), bytes, uploadedBy, requestId);
+  }
+
+  public Optional<UUID> uploadedJob(UUID versionId, UploadValidator.Accepted file, UUID uploadedBy, UUID requestId) {
+    return jdbc.queryForList("""
+        SELECT j.id FROM content_blob b JOIN ingestion_job j ON j.version_id = b.version_id
+        JOIN content_version v ON v.id = b.version_id
+        WHERE b.version_id = ? AND b.uploaded_by = ? AND b.upload_request_id = ?
+          AND b.file_name = ? AND b.media_type = ? AND b.sha256 = ? AND v.withdrawn_at IS NULL FOR SHARE OF v
+        """, UUID.class, versionId, uploadedBy, requestId, file.fileName(), file.mediaType(), file.sha256()).stream().findFirst();
   }
 
   public UUID enqueue(UUID versionId) {

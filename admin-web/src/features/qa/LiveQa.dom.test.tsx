@@ -85,6 +85,39 @@ describe("question composer", () => {
     expect(messages).toHaveBeenCalledTimes(2);
   });
 
+  it("回读失败时可核对历史和本次的同号引用，也可继续向前翻页", async () => {
+    const source = { documentId: "d1", versionId: "v1", title: "前次资料", excerpt: "前次摘录" };
+    const old = { ...answered, answer: "前次回答[1]", citations: [source] };
+    const messagePage = vi.fn()
+      .mockResolvedValueOnce({ items: [old], nextCursor: "before-1" })
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce({ items: [{ ...answered, id: "m0", answer: "更早回答" }], nextCursor: null });
+    const raw = vi.fn(async () => new Response([
+      'event: draft\ndata: {"text":"本次回答[1]"}\n\n',
+      'event: validated\ndata: {"validation":"metadata-only","citations":[{"documentId":"d2","versionId":"v2","title":"本次资料","excerpt":"本次摘录"}]}\n\n',
+      'event: done\ndata: {"status":"complete","conversationId":"conv"}\n\n',
+    ].join(""), { headers: { "Content-Type": "text/event-stream" } }));
+    const client = clientWith({ conversations: async () => [conversation], messagePage, raw });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    fireEvent.click(await screen.findByText("虚构会话"));
+    await screen.findByText("前次摘录");
+    const input = screen.getByLabelText("问题输入");
+    fireEvent.change(input, { target: { value: "后续问题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByRole("button", { name: "重新读取记录" });
+    expect(screen.getByText("本次摘录")).toBeTruthy();
+    const markers = screen.getAllByRole("button", { name: "来源 1" });
+    expect(markers).toHaveLength(2);
+    fireEvent.click(markers[0]!);
+    expect(document.activeElement?.textContent).toContain("前次摘录");
+    fireEvent.click(markers[1]!);
+    expect(document.activeElement?.textContent).toContain("本次摘录");
+    fireEvent.click(screen.getByRole("button", { name: "更早的问答" }));
+    await screen.findByText("更早回答");
+    expect(screen.getByText("本次摘录")).toBeTruthy();
+    expect(raw).toHaveBeenCalledTimes(1);
+  });
+
   it("历史读取被拒绝时丢弃已完成的本地回答", async () => {
     const messages = vi.fn().mockRejectedValue(new ApiError(403, "FORBIDDEN", "无权访问"));
     const client = clientWith({ messages, raw: vi.fn(async () => completed()) });

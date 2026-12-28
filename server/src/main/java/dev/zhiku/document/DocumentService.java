@@ -46,10 +46,13 @@ public class DocumentService {
   }
 
   @Transactional
-  public UUID createDocument(UUID kbId, String title) {
+  public UUID createDocument(UUID kbId, String title, UUID requestId) {
     var scope = access.require(kbId, MANAGE_DOCUMENTS);
     var id = UUID.randomUUID();
-    repository.insertDocument(id, kbId, title, scope.userId());
+    if (!repository.insertDocument(id, kbId, title, scope.userId(), requestId)) {
+      return repository.createdDocument(kbId, title, scope.userId(), requestId)
+          .orElseThrow(() -> ApiException.conflict("Document request no longer matches"));
+    }
     audit.record(scope, "DOCUMENT_CREATE", "document:" + id, "OK", Map.of("kb", kbId.toString()));
     return id;
   }
@@ -57,6 +60,11 @@ public class DocumentService {
   /** 创建版本元数据。内容单独附加，并由导入任务建立索引。 */
   @Transactional
   public UUID createVersion(UUID kbId, UUID documentId, String label, LocalDate from, LocalDate until) {
+    return createVersion(kbId, documentId, label, from, until, null);
+  }
+
+  @Transactional
+  public UUID createVersion(UUID kbId, UUID documentId, String label, LocalDate from, LocalDate until, UUID requestId) {
     var scope = access.require(kbId, MANAGE_DOCUMENTS);
     requireDocument(kbId, documentId);
     // 与删除互斥：持有文档的共享锁直到提交，已提交的删除不会被随后的版本写入绕过。
@@ -64,9 +72,11 @@ public class DocumentService {
     var start = business.startOf(from);
     var end = until == null ? null : business.startOf(until);
     if (end != null && !end.isAfter(start)) throw ApiException.unprocessable("effectiveUntil must be after effectiveFrom");
-    if (repository.labelTaken(documentId, label)) throw ApiException.conflict("Version label already exists");
     var id = UUID.randomUUID();
-    repository.insertVersion(id, documentId, label, start, end, scope.userId());
+    if (!repository.insertVersion(id, documentId, label, start, end, scope.userId(), requestId)) {
+      return repository.createdVersion(documentId, label, start, end, scope.userId(), requestId)
+          .orElseThrow(() -> ApiException.conflict("Version label or request already exists"));
+    }
     audit.record(scope, "VERSION_CREATE", "version:" + id, "OK", Map.of("document", documentId.toString(), "label", label));
     return id;
   }
@@ -82,12 +92,12 @@ public class DocumentService {
 
   /** 不要求审批时，发布前由发布人一并批准（同一事务、同一审计记录里注明 autoApproved）。 */
   @Transactional
-  public void publish(UUID kbId, UUID documentId, UUID versionId) {
+  public void publish(UUID kbId, UUID documentId, UUID versionId, UUID requestId) {
     var autoApproved = new boolean[1];
     transition(kbId, documentId, versionId, "VERSION_PUBLISH", (scope) -> {
       if (!requireApproval) autoApproved[0] = repository.approve(versionId, scope.userId()) == 1;
-      return repository.publish(versionId, scope.userId());
-    }, () -> autoApproved[0] ? Map.of("autoApproved", true) : Map.of());
+      return repository.publish(versionId, scope.userId(), requestId);
+    }, () -> autoApproved[0] ? Map.of("autoApproved", true) : Map.of(), requestId);
   }
 
   @Transactional
@@ -144,15 +154,16 @@ public class DocumentService {
   }
 
   private void transition(UUID kbId, UUID documentId, UUID versionId, String action, java.util.function.ToIntFunction<AccessScope> change) {
-    transition(kbId, documentId, versionId, action, change, Map::of);
+    transition(kbId, documentId, versionId, action, change, Map::of, null);
   }
 
   private void transition(UUID kbId, UUID documentId, UUID versionId, String action, java.util.function.ToIntFunction<AccessScope> change,
-      java.util.function.Supplier<Map<String, Object>> detail) {
+      java.util.function.Supplier<Map<String, Object>> detail, UUID publicationRequestId) {
     var scope = access.require(kbId, MANAGE_DOCUMENTS);
     if (repository.findVersion(kbId, documentId, versionId).isEmpty()) throw ApiException.forbidden();
     if (!repository.lockLiveDocument(documentId)) throw ApiException.forbidden();
     if (change.applyAsInt(scope) != 1) {
+      if (publicationRequestId != null && repository.alreadyPublished(versionId, scope.userId(), publicationRequestId)) return;
       throw ApiException.conflict(requireApproval && "VERSION_PUBLISH".equals(action)
           ? "Version must be approved before publishing" : "Version state does not allow this transition");
     }

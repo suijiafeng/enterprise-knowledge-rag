@@ -66,6 +66,18 @@ describe("api client", () => {
     expect(init.method).toBe("DELETE");
   });
 
+  it("sends the request key for each upload step without changing the multipart type", async () => {
+    const fetchImpl = vi.fn(async (_u: string, _i: RequestInit) => json({}));
+    const client = createClient("tok", fetchImpl);
+    await client.createDocument("kb", "手册", "doc-key");
+    await client.createVersion("kb", "d", { versionLabel: "v1", effectiveFrom: "2030-01-01" }, "version-key");
+    await client.upload("kb", "d", "v", new File(["hello"], "handbook.txt"), "upload-key");
+    await client.transition("kb", "d", "v", "publish", "publish-key");
+    const headers = fetchImpl.mock.calls.map(([, init]) => new Headers(init.headers));
+    expect(headers.map(h => h.get("Idempotency-Key"))).toEqual(["doc-key", "version-key", "upload-key", "publish-key"]);
+    expect(headers[2]!.has("Content-Type")).toBe(false);
+  });
+
   it("uploads multipart content with PUT", async () => {
     const fetchImpl = vi.fn(async (_u: string, _i: RequestInit) => json({ jobId: "j1" }, 202));
     const file = new File(["# 手册"], "handbook.md");

@@ -73,6 +73,52 @@ class DocumentApiTest extends IntegrationTest {
     mvc.perform(as(req, operator, Role.KB_OPERATOR)).andExpect(status().isAccepted());
   }
 
+  ResultActions keyedPost(String path, UUID key, String body) throws Exception {
+    return mvc.perform(as(post(path), operator, Role.KB_OPERATOR).header("Idempotency-Key", key)
+        .contentType("application/json").content(body));
+  }
+
+  ResultActions keyedUpload(String base, UUID key, byte value) throws Exception {
+    var req = multipart(base + "/content").file(new MockMultipartFile("file", "policy.txt", "text/plain", new byte[] {value}));
+    req.with(r -> { r.setMethod("PUT"); return r; });
+    return mvc.perform(as(req, operator, Role.KB_OPERATOR).header("Idempotency-Key", key));
+  }
+
+  @Test
+  void retriesLostResponsesWithoutDuplicatingWritesOrAcceptingDifferentInputs() throws Exception {
+    var docs = "/api/knowledge-bases/" + kb + "/documents";
+    var key = UUID.randomUUID();
+    var title = "{\"title\":\"制度\"}";
+    var doc = id(keyedPost(docs, key, title).andExpect(status().isCreated()));
+    assertThat(id(keyedPost(docs, key, title).andExpect(status().isCreated()))).isEqualTo(doc);
+    keyedPost(docs, key, "{\"title\":\"其他\"}").andExpect(status().isConflict());
+
+    var versions = docs + "/" + doc + "/versions";
+    var params = "{\"versionLabel\":\"v1\",\"effectiveFrom\":\"2026-03-01\"}";
+    var version = id(keyedPost(versions, key, params).andExpect(status().isCreated()));
+    assertThat(id(keyedPost(versions, key, params).andExpect(status().isCreated()))).isEqualTo(version);
+    keyedPost(versions, key, params.replace("v1", "v2")).andExpect(status().isConflict());
+    keyedPost(versions, key, params.replace("03-01", "04-01")).andExpect(status().isConflict());
+
+    var base = versions + "/" + version;
+    var upload = keyedUpload(base, key, (byte) 65).andExpect(status().isAccepted());
+    var jobId = json.readTree(upload.andReturn().getResponse().getContentAsString()).get("jobId").asText();
+    keyedUpload(base, key, (byte) 65).andExpect(status().isAccepted()).andExpect(jsonPath("$.jobId").value(jobId));
+    keyedUpload(base, key, (byte) 66).andExpect(status().isConflict());
+    keyedUpload(base, UUID.randomUUID(), (byte) 65).andExpect(status().isConflict());
+
+    keyedPost(base + "/publish", key, "").andExpect(status().isNoContent());
+    keyedPost(base + "/publish", key, "").andExpect(status().isNoContent());
+    keyedPost(base + "/publish", UUID.randomUUID(), "").andExpect(status().isConflict());
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE target = ? AND action = 'VERSION_PUBLISH'",
+        Integer.class, "version:" + version)).isOne();
+    mvc.perform(as(post(base + "/withdraw"), operator, Role.KB_OPERATOR)).andExpect(status().isNoContent());
+    keyedPost(base + "/publish", key, "").andExpect(status().isConflict());
+    keyedUpload(base, key, (byte) 65).andExpect(status().isConflict());
+    jdbc.update("DELETE FROM kb_grant WHERE kb_id = ? AND user_id = ?", kb, operator);
+    keyedPost(docs, key, title).andExpect(status().isForbidden());
+  }
+
   void approveAndPublish(UUID doc, UUID version) throws Exception {
     var base = "/api/knowledge-bases/" + kb + "/documents/" + doc + "/versions/" + version;
     upload(base);

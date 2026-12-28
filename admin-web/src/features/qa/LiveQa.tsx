@@ -176,6 +176,8 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
     const q = text.trim();
     if (!q || running || historyLoading || awaitingHistory) return;
     setHistoryFailed(false);
+    setSelected(undefined);
+    setHighlight(undefined);
     followBottom.current = true;
     setQuestion("");
     abort.current = new AbortController();
@@ -246,9 +248,10 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
 
   const selectedMessage = history.find((m) => m.id === selected);
   const visible = selectedMessage?.status === "complete" && !selectedMessage.hidden ? selectedMessage : undefined;
-  const citations = visibleCitations(running || complete, complete ? stream.citations : [], visible);
+  const liveSelected = complete && selected === undefined;
+  const citations = visibleCitations(running || liveSelected, liveSelected ? stream.citations : [], visible);
   const cited = citedSources(citations);
-  const sourceMessageId = complete ? undefined : visible?.id;
+  const sourceMessageId = visible?.id;
   const active = !running && highlight?.messageId === sourceMessageId ? highlight?.index : undefined;
 
   return (
@@ -266,11 +269,11 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
           {!historyLoading && !historyFailed && history.length === 0 && stream.status === "idle" && (
             <EmptyState icon="chat" title="暂无问答记录" description="输入问题，查找有权访问的生效资料" />
           )}
-          {olderCursor && conversationId && !awaitingHistory && (
-            <Button block className="older-history" onClick={() => void loadHistory(conversationId, olderCursor)}>更早的问答</Button>
+          {olderCursor && conversationId && (!awaitingHistory || historyFailed) && (
+            <Button block disabled={historyLoading} className="older-history" onClick={() => void loadHistory(conversationId, olderCursor)}>更早的问答</Button>
           )}
           {history.map((m) => (
-            <div key={m.id} onClick={() => setSelected(m.id)}>
+            <div key={m.id} onClick={() => { if (!running) setSelected(m.id); }}>
               <div className="bubble-user">{m.question}</div>
               <div className={m.id === selected ? "answer-card selected" : "answer-card"}>
                 {m.status === "refused" && m.errorCode === "NO_EVIDENCE" ? (
@@ -283,7 +286,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <>
                     <AnswerText
                       text={m.answer ?? ""}
-                      citations={running || complete ? [] : m.citations}
+                      citations={running ? [] : m.citations}
                       activeIndex={m.id === selected ? active : undefined}
                       onCite={(index) => setHighlight(index ? { messageId: m.id, index } : undefined)}
                       onOpenCitation={(index, origin) => { setSelected(m.id); jumpToCitation(index, origin, m.id); }}
@@ -310,8 +313,8 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
           ))}
           {stream.status !== "idle" && (
             <>
-              <div className="bubble-user">{stream.question}</div>
-              <div className="replay-card">
+              <div className="bubble-user" onClick={() => { if (complete) setSelected(undefined); }}>{stream.question}</div>
+              <div className="replay-card" onClick={() => { if (complete) setSelected(undefined); }}>
                 {running && (
                   <>
                     <p className="answer-text">{stream.text || "正在检索与生成…"}<span className="caret" aria-hidden="true" /></p>
@@ -320,7 +323,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                 {stream.status === "cancelled" && <Alert type="info" showIcon title="已停止生成，未完成的回答已丢弃" />}
                 {complete && (
                   <>
-                    <AnswerText text={stream.text} citations={stream.citations} activeIndex={active}
+                    <AnswerText text={stream.text} citations={stream.citations} activeIndex={liveSelected ? active : undefined}
                       onCite={(index) => setHighlight(index ? { index } : undefined)}
                       onOpenCitation={jumpToCitation} />
                     <span className="qa-validation">{VALIDATED_NOTE}</span>
@@ -366,7 +369,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
           <div ref={sourcesPanel}>
             {cited.length === 0 && (
               <Typography.Text type="secondary">
-                {running ? "正在核对引用来源" : complete || visible ? "此回答无引用来源" : "选择回答查看来源"}
+                {running ? "正在核对引用来源" : liveSelected || visible ? "此回答无引用来源" : "选择回答查看来源"}
               </Typography.Text>
             )}
             {cited.map((c) => (
