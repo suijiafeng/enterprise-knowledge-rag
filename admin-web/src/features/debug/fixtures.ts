@@ -14,9 +14,15 @@ export interface Stage {
 }
 
 export interface Candidate {
+  chunkId?: string;
   chunk: string;
   document: string;
   version: string;
+  heading?: string | null;
+  context?: string | null;
+  startOffset?: number;
+  endOffset?: number;
+  text?: string;
   vector: number | null;
   lexical: number | null;
   fused: number | null;
@@ -54,12 +60,12 @@ export const debugFixture: DebugTrace = {
     { key: "generation", name: "上下文与生成", status: "success", elapsedMs: 1360, summary: "3 块入上下文 · 2 处引用" },
   ],
   candidates: [
-    { chunk: "#002", ...handbook, vector: 0.87, lexical: 0.91, fused: 1 / 61 + 1 / 61, rerank: null, finalRank: 1, usage: "cited" },
-    { chunk: "#003", ...handbook, vector: 0.81, lexical: 0.8, fused: 1 / 62 + 1 / 62, rerank: null, finalRank: 2, usage: "cited" },
-    { chunk: "#004", document: "考勤制度.txt", version: "v1", vector: 0.76, lexical: 0.66, fused: 1 / 63 + 1 / 63, rerank: null, finalRank: 3, usage: "context" },
-    { chunk: "#017", document: "报销流程说明.md", version: "v2", vector: 0.69, lexical: null, fused: 1 / 64, rerank: null, finalRank: 4, usage: "none" },
-    { chunk: "#031", document: "IT 安全规范.docx", version: "v1", vector: 0.62, lexical: null, fused: 1 / 65, rerank: null, finalRank: 5, usage: "none" },
-    { chunk: "#045", document: "差旅标准 v2.md", version: "v2", vector: 0.58, lexical: null, fused: 1 / 66, rerank: null, finalRank: 6, usage: "none" },
+    { chunkId: "sample-c-1", chunk: "#002", ...handbook, heading: "年假额度", context: "员工手册 v3.2.pdf › 年假额度", startOffset: 120, endOffset: 204, text: "正式员工按累计工龄享有法定年休假：满 1 年不满 10 年为 5 天，满 10 年不满 20 年为 10 天，满 20 年以上为 15 天。", vector: 0.87, lexical: 0.91, fused: 1 / 61 + 1 / 61, rerank: null, finalRank: 1, usage: "cited" },
+    { chunkId: "sample-c-2", chunk: "#003", ...handbook, heading: "年假申请", context: "员工手册 v3.2.pdf › 年假申请", startOffset: 205, endOffset: 268, text: "年休假原则上需提前 3 个工作日在考勤系统提交审批，跨年结转按年度公告执行。", vector: 0.81, lexical: 0.8, fused: 1 / 62 + 1 / 62, rerank: null, finalRank: 2, usage: "cited" },
+    { chunkId: "sample-c-3", chunk: "#004", document: "考勤制度.txt", version: "v1", heading: "请假流程", context: "考勤制度.txt › 请假流程", startOffset: 40, endOffset: 98, text: "连续休假超过 5 个工作日需由部门负责人审批并做好工作交接。", vector: 0.76, lexical: 0.66, fused: 1 / 63 + 1 / 63, rerank: null, finalRank: 3, usage: "context" },
+    { chunkId: "sample-c-4", chunk: "#017", document: "报销流程说明.md", version: "v2", heading: "差旅补贴", context: "报销流程说明.md › 差旅补贴", startOffset: 620, endOffset: 682, text: "公出期间按出差天数发放伙食补贴，休假期间不计入补贴天数。", vector: 0.69, lexical: null, fused: 1 / 64, rerank: null, finalRank: 4, usage: "none" },
+    { chunkId: "sample-c-5", chunk: "#031", document: "IT 安全规范.docx", version: "v1", heading: "账号停用", context: "IT 安全规范.docx › 账号停用", startOffset: 910, endOffset: 966, text: "长期休假超过 30 天时需提前向 IT 报备以保持远程接入权限有效。", vector: 0.62, lexical: null, fused: 1 / 65, rerank: null, finalRank: 5, usage: "none" },
+    { chunkId: "sample-c-6", chunk: "#045", document: "差旅标准 v2.md", version: "v2", heading: "审批要求", context: "差旅标准 v2.md › 审批要求", startOffset: 1120, endOffset: 1175, text: "因公出行前须完成行程单审批，临时变更应补充说明。", vector: 0.58, lexical: null, fused: 1 / 66, rerank: null, finalRank: 6, usage: "none" },
   ],
   params: [
     { label: "检索方式", value: "授权范围内的精确向量检索与字符二元组词法召回" },

@@ -154,6 +154,15 @@ export interface StoredTrace {
   candidates: { rank: number; chunkId: string; versionId: string; documentTitle: string | null; score: number }[];
 }
 
+export type EligibilityOutcome = "ELIGIBLE" | "NO_EVIDENCE" | "CONFLICT" | "INDEX_NOT_READY";
+
+export interface EligibilityItem {
+  documentId: string;
+  title: string;
+  outcome: EligibilityOutcome;
+  versionId?: string | null;
+}
+
 export interface TraceResult {
   traceId: string;
   question: string;
@@ -165,7 +174,7 @@ export interface TraceResult {
   stages: TraceStage[];
   candidates: {
     chunkId: string; documentId: string; title: string; versionId: string; versionLabel: string; seq: number;
-    heading: string | null; startOffset: number; endOffset: number; text: string; score: number; rank: number;
+    heading: string | null; context?: string | null; startOffset: number; endOffset: number; text: string; score: number; rank: number;
     /** 余弦相似度；旧服务端不返回时取 score。 */
     vectorScore?: number;
     /** 问题二元组覆盖率、RRF 融合分、重排分：对应阶段未运行时为 null。 */
@@ -604,8 +613,15 @@ export function createClient(token: string | TokenSource | undefined, fetchImpl:
     chunks: (kbId: string, doc: string, v: string) => request<ChunkView[]>(`${version(kbId, doc, v)}/chunks`),
     saveChunks: (kbId: string, doc: string, v: string, chunks: ChunkDraft[]) =>
       request<ChunkView[]>(`${version(kbId, doc, v)}/chunks`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chunks }) }),
-    retrievalDebug: (kbId: string, query: string, k?: number, configVersion?: number) =>
-      request<TraceResult>(`${kb(kbId)}/retrieval-debug`, post({ query, ...(k === undefined ? {} : { k }), ...(configVersion === undefined ? {} : { configVersion }) })),
+    retrievalDebug: (kbId: string, query: string, k?: number, configVersion?: number, at?: string) =>
+      request<TraceResult>(`${kb(kbId)}/retrieval-debug`, post({
+        query,
+        ...(k === undefined ? {} : { k }),
+        ...(configVersion === undefined ? {} : { configVersion }),
+        ...(at === undefined ? {} : { at }),
+      })),
+    eligibility: (kbId: string, at?: string) =>
+      request<EligibilityItem[]>(`${kb(kbId)}/eligibility${at ? `?at=${e(at)}` : ""}`),
     overview: (kbId: string) => request<OverviewApi>(`${kb(kbId)}/overview`),
     evalCases: (kbId: string) => request<EvalCase[]>(`${kb(kbId)}/eval-cases`),
     createEvalCase: (kbId: string, body: { question: string; label: EvalCase["label"]; source?: string; originMessageId?: string;

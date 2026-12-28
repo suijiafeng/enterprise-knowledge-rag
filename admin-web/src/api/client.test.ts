@@ -86,6 +86,21 @@ describe("api client", () => {
     expect(init.method).toBe("PUT");
     expect(init.body).toBeInstanceOf(FormData);
   });
+
+  it("queries server eligibility and retrieval debug with an optional query timestamp", async () => {
+    const fetchImpl = vi.fn(async (_u: string, _i: RequestInit) => json([]));
+    const client = createClient("tok", fetchImpl);
+    await client.eligibility("kb/1");
+    await client.eligibility("kb/1", "2026-07-01T00:00:00Z");
+    await client.retrievalDebug("kb/1", "年假有几天", 6, undefined, "2026-07-01T00:00:00Z");
+    await client.retrievalDebug("kb/1", "年假有几天", undefined, 2);
+    expect(fetchImpl.mock.calls[0]![0]).toBe("/api/knowledge-bases/kb%2F1/eligibility");
+    expect(fetchImpl.mock.calls[1]![0]).toBe("/api/knowledge-bases/kb%2F1/eligibility?at=2026-07-01T00%3A00%3A00Z");
+    expect(new Headers(fetchImpl.mock.calls[1]![1].headers).get("Authorization")).toBe("Bearer tok");
+    expect(fetchImpl.mock.calls[1]![1].credentials).toBe("omit");
+    expect(JSON.parse(String(fetchImpl.mock.calls[2]![1].body))).toEqual({ query: "年假有几天", k: 6, at: "2026-07-01T00:00:00Z" });
+    expect(JSON.parse(String(fetchImpl.mock.calls[3]![1].body))).toEqual({ query: "年假有几天", configVersion: 2 });
+  });
 });
 
 describe("streamAnswer", () => {

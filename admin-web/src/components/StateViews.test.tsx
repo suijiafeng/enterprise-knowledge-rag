@@ -15,8 +15,10 @@ describe("state views", () => {
     expect(html).toMatch(/重\s*试/);
   });
 
-  it("offers retry only when the caller supplies one", () => {
+  it("offers retry only when the caller supplies one and supports a concrete retry label", () => {
     expect(renderToStaticMarkup(<ErrorState code="FORBIDDEN" message="Access denied" />)).not.toMatch(/重\s*试/);
+    const custom = renderToStaticMarkup(<ErrorState code="NETWORK" message="Timeout" onRetry={() => {}} retryLabel="重新检测效力" />);
+    expect(custom).toContain("重新检测效力");
   });
 
   it("renders empty states with their action and a loading skeleton", () => {

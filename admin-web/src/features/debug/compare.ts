@@ -1,4 +1,5 @@
 import type { TraceResult } from "../../api/client";
+import { formatInstant } from "../../format";
 
 export interface CompareRow {
   chunkId: string;
@@ -26,4 +27,9 @@ export function compareRuns(baseline: TraceResult, rerun: TraceResult): CompareR
 
 export function configLabel(version: number) {
   return version === 0 ? "部署默认值" : `配置版本 ${version}`;
+}
+
+export function runLabel(run: Pick<TraceResult, "configVersion" | "at">, showTime = false, zone?: string) {
+  const base = configLabel(run.configVersion ?? 0);
+  return showTime ? `${base}（${formatInstant(run.at, zone)}）` : base;
 }

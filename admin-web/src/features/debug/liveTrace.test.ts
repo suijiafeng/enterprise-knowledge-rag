@@ -36,4 +36,21 @@ describe("traceFromResult", () => {
     expect(trace.candidates[0]).toMatchObject({ vector: 0.42, lexical: 0.75, fused: 0.032, rerank: 0.7 });
     expect(trace.params.find((p) => p.label === "相关性门槛")?.value).toBe("保留 1 / 3 条");
   });
+
+  it("preserves chunk inspection metadata and formats query time in the business time zone", () => {
+    const withContext: TraceResult = {
+      ...result,
+      candidates: [{ ...result.candidates[0]!, heading: "年假规则", context: "手册 › 年假规则", startOffset: 12, endOffset: 48, text: "正式员工满一年享有 5 天年假。" }],
+    };
+    const trace = traceFromResult(withContext, "制度库", "授权版本 实时", "Asia/Shanghai");
+    expect(trace.candidates[0]).toMatchObject({
+      chunkId: "c",
+      heading: "年假规则",
+      context: "手册 › 年假规则",
+      startOffset: 12,
+      endOffset: 48,
+      text: "正式员工满一年享有 5 天年假。",
+    });
+    expect(trace.params.find((p) => p.label === "查询时点")?.value).toBe("2026-10-14 08:00:00 (Asia/Shanghai)");
+  });
 });

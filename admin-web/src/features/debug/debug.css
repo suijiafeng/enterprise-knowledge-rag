@@ -1,0 +1,334 @@
+.debug-query-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.debug-query-row .debug-input {
+  flex: 1 1 280px;
+  width: auto;
+  min-width: 220px;
+}
+
+.debug-time { min-width: 224px; }
+
+.ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-presets {
+  max-width: 268px;
+}
+
+.ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-presets ul li {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding-block: 6px;
+}
+
+.eligibility-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.eligibility-card .ant-card-body:empty {
+  display: none;
+}
+
+.eligibility-ok-count {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--zk-muted);
+}
+
+.eligibility-tag-ok {
+  font-size: 13px;
+  color: var(--zk-secondary);
+}
+
+.eligibility-tag-critical.ant-tag {
+  font-weight: 600;
+}
+
+.compare-change {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--zk-secondary);
+}
+
+.compare-change-added {
+  color: var(--zk-accent);
+  font-weight: 500;
+}
+
+.compare-change-dropped {
+  color: var(--zk-muted);
+}
+
+.compare-change-up {
+  color: var(--zk-ink);
+  font-weight: 500;
+}
+
+.stage-tag-ok.ant-tag {
+  background: var(--zk-bg);
+  border-color: var(--zk-line);
+  color: var(--zk-secondary);
+}
+
+.stage-flow .stage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.stage-metric .ant-tag {
+  margin-inline-end: 0;
+  flex: none;
+}
+
+.stage-bar-track {
+  margin-top: auto;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: #eaedf2;
+  overflow: hidden;
+}
+
+.stage-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #9aaec9;
+}
+
+.stage-bar-peak {
+  background: var(--zk-accent);
+}
+
+.stage-bar-failed {
+  background: #cf1322;
+}
+
+.score-bar-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-bar-track {
+  width: 48px;
+  height: 4px;
+  border-radius: 2px;
+  background: #eaedf2;
+  overflow: hidden;
+  flex: none;
+}
+
+.score-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #6c86b5;
+}
+
+.eligibility-skeleton {
+  overflow-x: auto;
+}
+
+.eligibility-skeleton-grid {
+  min-width: 560px;
+}
+
+.eligibility-skeleton-head,
+.eligibility-skeleton-row {
+  display: grid;
+  grid-template-columns: 220px 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+}
+
+.eligibility-skeleton-head {
+  background: #fafafa;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--zk-ink);
+}
+
+.eligibility-skeleton-row {
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.eligibility-skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.eligibility-sk-doc.ant-skeleton-element .ant-skeleton-input {
+  width: 148px;
+  min-width: 0;
+  height: 18px;
+}
+
+.eligibility-sk-status.ant-skeleton-element .ant-skeleton-input {
+  width: 64px;
+  min-width: 0;
+  height: 20px;
+}
+
+.eligibility-sk-detail.ant-skeleton-element .ant-skeleton-input {
+  width: 200px;
+  min-width: 0;
+  height: 18px;
+}
+
+.debug-row-expandable {
+  cursor: pointer;
+}
+
+.debug-row-expandable:hover > td {
+  background: var(--zk-bg);
+}
+
+.debug-chunk-detail {
+  display: grid;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.debug-chunk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--zk-secondary);
+}
+
+.debug-chunk-text {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--zk-bg);
+  border: 1px solid var(--zk-line);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--zk-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .debug-query-row .debug-input {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .debug-query-row .debug-version {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .debug-query-row .debug-k {
+    width: 104px;
+    flex: 0 0 auto;
+  }
+
+  .debug-query-row .debug-time {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .eligibility-card .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  .eligibility-card .ant-card-head-title {
+    flex: 1 1 100%;
+    padding: 0;
+  }
+
+  .eligibility-card .ant-card-extra {
+    margin-inline-start: 0;
+    padding: 0;
+  }
+
+  .ant-picker-dropdown.debug-time-popup {
+    max-width: calc(100vw - 16px);
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container {
+    width: min(324px, calc(100vw - 32px));
+    max-width: calc(100vw - 16px);
+    max-height: min(500px, calc(100dvh - 32px));
+    overflow: auto;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-panel-layout {
+    flex-direction: column;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-presets {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-presets ul {
+    height: auto;
+    flex: 0 0 auto;
+    max-height: 104px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--zk-line);
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-datetime-panel {
+    flex-direction: column;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-date-panel,
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-date-panel .ant-picker-content {
+    width: 100%;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-time-panel {
+    width: 100%;
+    border-inline-start: 0;
+    border-top: 1px solid var(--zk-line);
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-time-panel .ant-picker-header {
+    display: none;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-time-panel .ant-picker-content {
+    height: 96px;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-time-panel .ant-picker-time-panel-column {
+    flex: 1 1 50%;
+    width: auto;
+  }
+
+  .ant-picker-dropdown.debug-time-popup .ant-picker-panel-container .ant-picker-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--zk-surface);
+    z-index: 1;
+  }
+}

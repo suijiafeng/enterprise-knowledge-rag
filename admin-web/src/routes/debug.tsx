@@ -5,5 +5,5 @@ import { debugFixture } from "../features/debug/fixtures";
 
 export default function DebugRoute(ctx: PageContext) {
   const live = liveOf(ctx);
-  return live ? <LiveDebug {...live} kbName={ctx.kbName ?? ""} /> : <RetrievalDebugPage trace={debugFixture} />;
+  return live ? <LiveDebug {...live} kbName={ctx.kbName ?? ""} businessTimeZone={ctx.status?.businessTimeZone} /> : <RetrievalDebugPage trace={debugFixture} />;
 }

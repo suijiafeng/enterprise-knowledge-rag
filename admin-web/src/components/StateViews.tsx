@@ -48,11 +48,12 @@ export function errorTitle(code: string) {
   return "请求失败";
 }
 
-export function ErrorState({ code, message, requestId, onRetry }: {
+export function ErrorState({ code, message, requestId, onRetry, retryLabel = "重试" }: {
   code: string;
   message: string;
   requestId?: string | undefined;
   onRetry?: (() => void) | undefined;
+  retryLabel?: string | undefined;
 }) {
   const transient = ["DEPENDENCY_UNAVAILABLE", "MODEL_UNAVAILABLE", "HTTP_503", "RATE_LIMITED", "HTTP_429", "NETWORK", "STREAM_INCOMPLETE"].includes(code);
   return (
@@ -67,7 +68,7 @@ export function ErrorState({ code, message, requestId, onRetry }: {
           {requestId && <div className="card-unit">请求编号 {requestId}</div>}
         </details>
       </div>}
-      action={onRetry ? <Button size="small" onClick={onRetry}>重试</Button> : undefined}
+      action={onRetry ? <Button size="small" onClick={onRetry}>{retryLabel}</Button> : undefined}
     />
   );
 }
