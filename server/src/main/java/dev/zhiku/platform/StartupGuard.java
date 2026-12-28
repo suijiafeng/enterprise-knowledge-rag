@@ -2,7 +2,6 @@ package dev.zhiku.platform;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -49,12 +48,20 @@ public class StartupGuard implements BeanFactoryPostProcessor, EnvironmentAware 
     } else if (PLACEHOLDERS.stream().anyMatch(p -> secret.toLowerCase(Locale.ROOT).contains(p))) {
       problems.add("zhiku.auth.jwt-secret looks like a placeholder; generate a random value");
     }
-    boolean prod = Arrays.asList(env.getActiveProfiles()).contains("prod");
-    boolean dev = Arrays.asList(env.getActiveProfiles()).contains("dev");
+    boolean prod = env.matchesProfiles("prod");
+    boolean dev = env.matchesProfiles("dev");
     if (prod && dev) problems.add("profiles prod and dev cannot be active together");
+    if ((!dev || prod) && env.getProperty("zhiku.demo.accounts", Boolean.class, false)) {
+      problems.add("zhiku.demo.accounts requires the dev profile");
+    }
     if (prod) {
       if (env.getProperty("zhiku.auth.dev-tokens", Boolean.class, false)) problems.add("zhiku.auth.dev-tokens must be false in prod");
-      if (env.getProperty("zhiku.demo.accounts", Boolean.class, false)) problems.add("zhiku.demo.accounts must be false in prod");
+      for (var key : List.of("zhiku.chat.provider", "zhiku.embedding.provider")) {
+        var provider = env.getProperty(key, "none");
+        if (!"none".equalsIgnoreCase(provider) && !"ollama".equalsIgnoreCase(provider)) {
+          problems.add(key + " must be ollama or none in prod");
+        }
+      }
       if (!env.getProperty("zhiku.auth.cookie-secure", Boolean.class, true)) problems.add("zhiku.auth.cookie-secure must be true in prod");
       if (env.getProperty("spring.datasource.password", "").isBlank()) problems.add("spring.datasource.password (POSTGRES_PASSWORD) must be set in prod");
       if (env.getProperty("zhiku.widget.allowed-origins", "").contains("*")) problems.add("zhiku.widget.allowed-origins cannot contain *");

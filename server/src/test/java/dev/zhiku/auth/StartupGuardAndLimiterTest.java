@@ -38,6 +38,31 @@ class StartupGuardAndLimiterTest {
   }
 
   @Test
+  void productionRejectsDemoModelsAndMisspelledProviders() {
+    var env = new MockEnvironment().withProperty("zhiku.auth.jwt-secret", GOOD)
+        .withProperty("spring.datasource.password", "test-only")
+        .withProperty("zhiku.chat.provider", "mock").withProperty("zhiku.embedding.provider", "MOCK");
+    env.setActiveProfiles("dev");
+    StartupGuard.check(env);
+    env.setActiveProfiles("prod");
+    assertThatThrownBy(() -> StartupGuard.check(env)).hasMessageContaining("zhiku.chat.provider")
+        .hasMessageContaining("zhiku.embedding.provider");
+    env.setProperty("zhiku.chat.provider", "ollama");
+    env.setProperty("zhiku.embedding.provider", "olama");
+    assertThatThrownBy(() -> StartupGuard.check(env)).hasMessageContaining("zhiku.embedding.provider");
+    env.setProperty("zhiku.embedding.provider", "none");
+    StartupGuard.check(env);
+  }
+
+  @Test
+  void productionAsDefaultProfileAlsoRunsGuard() {
+    var env = new MockEnvironment().withProperty("zhiku.auth.jwt-secret", GOOD)
+        .withProperty("spring.datasource.password", "test-only").withProperty("zhiku.demo.accounts", "true");
+    env.setDefaultProfiles("prod");
+    assertThatThrownBy(() -> StartupGuard.check(env)).hasMessageContaining("demo.accounts");
+  }
+
+  @Test
   void fixedWindowLimiterResetsAfterTheWindow() {
     long[] now = {0};
     var rule = new RateLimitSettings.Rule(2, Duration.ofMinutes(1));

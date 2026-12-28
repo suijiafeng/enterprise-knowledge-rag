@@ -61,7 +61,7 @@ export function loadPending(kbId: string): PendingRequest | null {
   return readMap(s)[kbId] ?? null;
 }
 
-export function clearPending(kbId?: string): void {
+export function clearPending(kbId?: string, requestId?: string): void {
   const s = store();
   if (!s) return;
   if (kbId === undefined) {
@@ -69,7 +69,7 @@ export function clearPending(kbId?: string): void {
     return;
   }
   const map = readMap(s);
-  if (!(kbId in map)) return;
+  if (!map[kbId] || (requestId !== undefined && map[kbId].requestId !== requestId)) return;
   delete map[kbId];
   if (Object.keys(map).length === 0) s.removeItem(KEY);
   else s.setItem(KEY, JSON.stringify(map));

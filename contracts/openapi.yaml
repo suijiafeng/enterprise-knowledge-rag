@@ -27,12 +27,12 @@ paths:
                 required: [name, stage, prdVersion, modelEnabled]
                 properties:
                   name: {type: string}
-                  stage: {type: string}
+                  stage: {type: string, description: 'production when the prod profile is active, development otherwise'}
                   prdVersion: {type: string, const: '0.3'}
                   modelEnabled: {type: boolean}
                   chatModel: {type: [string, 'null']}
                   embeddingModel: {type: [string, 'null']}
-                  retrieval: {type: string}
+                  retrieval: {type: string, description: 'Configured search method (hybrid or vector). Older servers return exact-vector.'}
                   businessTimeZone: {type: string}
                   maxUploadBytes: {type: integer}
                   uploadFormats: {type: array, items: {type: string}, description: '.md .markdown .txt .pdf .docx'}

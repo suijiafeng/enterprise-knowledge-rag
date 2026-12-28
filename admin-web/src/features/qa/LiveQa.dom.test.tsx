@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { message } from "antd";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient, Conversation, HistoryMessage } from "../../api/client";
-import { savePending } from "../../api/chatRecovery";
+import { loadPending, savePending } from "../../api/chatRecovery";
 import { LiveQa } from "./LiveQa";
 
 function clientWith(overrides: Partial<ApiClient> = {}): ApiClient {
@@ -16,6 +17,7 @@ function clientWith(overrides: Partial<ApiClient> = {}): ApiClient {
 }
 afterEach(() => {
   cleanup();
+  message.destroy();
   sessionStorage.clear();
 });
 
@@ -25,6 +27,25 @@ const answered: HistoryMessage = {
   createdAt: "2030-01-01T00:00:00Z", feedback: null, status: "complete", errorCode: null,
 };
 const named = (text: string) => ({ name: new RegExp(`^${text.split("").join("\\s*")}$`) });
+
+it("仅激活有可见来源的编号，不显示已撤回回答的片段", async () => {
+  const source = { documentId: "d", versionId: "v", title: "示例文档", excerpt: "示例片段" };
+  const history = [
+    { ...answered, id: "hidden", hidden: true, question: "已撤回问题", citations: [source] },
+    { ...answered, answer: "示例[1]与[4]", citations: [
+      { ...source, index: 1, cited: false }, { ...source, index: 4, cited: true },
+    ] },
+  ];
+  const client = clientWith({ conversations: async () => [conversation], messages: async () => history });
+  render(<LiveQa client={client} kbId="kb" modelEnabled />);
+  fireEvent.click(await screen.findByText("虚构会话"));
+  await screen.findByText("示例片段");
+  expect(screen.queryByRole("button", { name: "来源 1" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "来源 4" }));
+  expect(document.activeElement?.getAttribute("data-qa-citation")).toBe("4");
+  fireEvent.click(screen.getByText("已撤回问题"));
+  expect(screen.queryByText("示例片段")).toBeNull();
+});
 
 describe("question composer", () => {
   it("does not send while an input method is composing, and sends on a plain Enter", async () => {
@@ -178,6 +199,69 @@ describe("conversation switching", () => {
 });
 
 describe("request recovery", () => {
+  it("恢复一条提问时保留其他知识库的请求", async () => {
+    for (const kbId of ["kb", "other"]) savePending({ requestId: "test-" + kbId, kbId, question: "示例" });
+    const client = clientWith({
+      chatRequest: async () => ({ status: "complete", conversationId: "conv", acceptedAt: answered.createdAt }),
+      messages: async () => [answered],
+    });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    await screen.findByText("中性回答");
+    expect(loadPending("kb")).toBeNull();
+    expect(loadPending("other")?.requestId).toBe("test-other");
+  });
+
+  it("切换知识库后隐藏旧列表和未发送内容", async () => {
+    const client = clientWith({ conversations: async () => [conversation] });
+    const { rerender } = render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    await screen.findByText("虚构会话");
+    fireEvent.change(screen.getByLabelText("问题输入"), { target: { value: "未发送" } });
+    rerender(<LiveQa client={client} kbId="kb2" modelEnabled />);
+    expect(screen.queryByText("虚构会话")).toBeNull();
+    expect((screen.getByLabelText("问题输入") as HTMLTextAreaElement).value).toBe("");
+    await act(async () => {});
+  });
+  it("用户已选其他会话时，迟到的恢复结果不会切回原会话", async () => {
+    savePending({ requestId: "11111111-1111-4111-8111-111111111111", kbId: "kb", question: "示例问题" });
+    let finish!: () => void;
+    const chatRequest = async () => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { status: "complete", conversationId: "previous", acceptedAt: "2030-01-01T00:00:00Z" };
+    };
+    const messages = vi.fn(async () => [answered]);
+    const client = clientWith({ chatRequest, messages, conversations: async () => [conversation] });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    fireEvent.click(await screen.findByText("虚构会话"));
+    await screen.findByText("中性回答");
+    await act(async () => finish());
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(messages).not.toHaveBeenCalledWith("previous");
+  });
+
+  it("切换会话后旧反馈不刷新当前记录，草稿和分页游标不串用", async () => {
+    let finish!: () => void;
+    const rate = vi.fn(async () => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { rating: "up" as const, reason: null, comment: null, version: 1, status: "open" as const, updatedAt: answered.createdAt };
+    });
+    const messagePage = vi.fn(async () => ({ items: [answered], nextCursor: "cursor-a" }));
+    const client = clientWith({ rate, messagePage, conversations: async () => [conversation] });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    fireEvent.click(await screen.findByText("虚构会话"));
+    await screen.findByText("中性回答");
+    const input = screen.getByLabelText("问题输入") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "未发送的问题" } });
+    fireEvent.click(screen.getByRole("button", { name: "赞" }));
+    fireEvent.click(screen.getByRole("button", { name: /新会话/ }));
+    await act(async () => finish());
+    expect(messagePage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("中性回答")).toBeNull();
+    expect(input.value).toBe("");
+    fireEvent.click(screen.getByText("虚构会话"));
+    await screen.findByText("中性回答");
+    expect(input.value).toBe("未发送的问题");
+  });
+
   it("reloads the saved answer by request id and does not post again", async () => {
     savePending({ requestId: "11111111-1111-4111-8111-111111111111", kbId: "kb", question: "虚构问题" });
     const raw = vi.fn(() => { throw new Error("must not resend"); });

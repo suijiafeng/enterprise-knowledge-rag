@@ -41,6 +41,7 @@ describe("widget", () => {
     const html = renderToStaticMarkup(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb" />);
     const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
     const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim()).filter((sel) => !sel.startsWith("@"));
+    expect(css).not.toMatch(/\.zhiku-source\s*\{[^}]*border-left:/);
     expect(selectors.length).toBeGreaterThan(5);
     for (const group of selectors) for (const sel of group.split(",")) expect(sel.trim()).toMatch(/^\.zhiku-/);
     expect(ZhikuWidget.toString()).not.toMatch(/localStorage|sessionStorage|document\.cookie/);

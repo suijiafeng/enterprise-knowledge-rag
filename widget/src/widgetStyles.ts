@@ -22,7 +22,7 @@ export const WIDGET_CSS = `
 .zhiku-chip{border:1px solid #e2e5e9;border-radius:8px;background:#fff;color:#596579;padding:8px 12px;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
 .zhiku-chip:hover{background:#f5f6f8;border-color:var(--zhiku-primary);color:var(--zhiku-primary)}
 .zhiku-cite{border:0;background:none;color:var(--zhiku-primary);padding:0 2px;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.zhiku-source{margin-top:12px;background:#f5f6f8;border-left:2px solid var(--zhiku-primary);border-radius:0 8px 8px 0;padding:12px;font-size:13px;color:#596579}
+.zhiku-source{margin-top:12px;background:#f5f6f8;border-radius:8px;padding:12px;font-size:13px;color:#596579}
 .zhiku-source strong{display:block;color:#20252c;font-weight:500}
 .zhiku-source-index{color:var(--zhiku-primary);font-variant-numeric:tabular-nums}
 .zhiku-source p{margin:8px 0 0}

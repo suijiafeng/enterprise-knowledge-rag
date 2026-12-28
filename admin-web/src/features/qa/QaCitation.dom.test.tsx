@@ -6,6 +6,26 @@ import { qaFixture } from "./fixtures";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+it("按回答中的编号定位原文，其他检索结果单独收起", () => {
+  const sources = [...qaFixture.sources].reverse();
+  render(<QaWorkbench data={{ ...qaFixture, sources }} />);
+  expect(document.querySelectorAll("[data-qa-citation]")).toHaveLength(2);
+  expect(screen.getByText("考勤制度.txt").closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "来源 1" }));
+  expect(document.activeElement?.textContent).toContain("#002");
+});
+
+it("切到没有问答的会话时清空上一条的引用与回放", () => {
+  render(<QaWorkbench data={qaFixture} />);
+  fireEvent.click(screen.getByRole("button", { name: "离线回放" }));
+  fireEvent.click(screen.getByText("VPN 申请"));
+  expect(document.querySelector("[data-qa-citation]")).toBeNull();
+  expect(screen.queryByText(qaFixture.sample.question)).toBeNull();
+  expect(screen.queryByText("离线回放")).toBeNull();
+  fireEvent.click(screen.getByText("年假与请假咨询"));
+  expect(screen.getByRole("button", { name: "离线回放" }).getAttribute("aria-expanded")).toBe("false");
+});
+
 it("默认收起离线回放，展开后仍能播放并保留来源核验提示", () => {
   vi.useFakeTimers();
   render(<QaWorkbench data={qaFixture} />);

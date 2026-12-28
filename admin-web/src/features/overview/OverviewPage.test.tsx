@@ -1,10 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LiveOverview } from "./LiveOverview";
+import type { ApiClient } from "../../api/client";
 import { OverviewPage } from "./OverviewPage";
 import { overviewFixture } from "./fixtures";
 
 describe("overview page", () => {
   const html = renderToStaticMarkup(<OverviewPage data={overviewFixture} />);
+
+  it("reserves the overview grid while loading", () => {
+    const pending = renderToStaticMarkup(<LiveOverview client={{} as ApiClient} kbId="test" zone="UTC" onNewQuestion={() => {}} />);
+    expect(pending).toContain('aria-busy="true"');
+    expect(pending.match(/class="metric-cell"/g)).toHaveLength(4);
+    expect(pending).toContain("overview-trend");
+  });
 
   it("shows every fixture metric, document and question", () => {
     for (const m of overviewFixture.metrics) expect(html).toContain(m.title);

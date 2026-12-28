@@ -79,7 +79,7 @@ export async function streamAnswer(
     });
   } catch {
     if (signal?.aborted) {
-      clearPending();
+      clearPending(request.kbId, clientRequestId);
       dispatch({ type: "cancel" });
     } else emit(fail("NETWORK", "网络请求失败"));
     return;
@@ -114,8 +114,8 @@ export async function streamAnswer(
     if (event.event === "validated") validated = true;
     // 与 reducer 规则一致：done 只在 validated 之后才算数，因此被拒绝的流不产生副作用。
     if (event.event === "done" && validated && event.data.conversationId) onConversation?.(event.data.conversationId);
-    if (event.event === "done" && validated) clearPending();
-    if (event.event === "error" && event.data.code !== "NETWORK") clearPending();
+    if (event.event === "done" && validated) clearPending(request.kbId, clientRequestId);
+    if (event.event === "error" && event.data.code !== "NETWORK") clearPending(request.kbId, clientRequestId);
     if (event.event === "done" || event.event === "error") terminal = true;
   };
   try {
@@ -136,21 +136,21 @@ export async function streamAnswer(
     if (!terminal) broken = fail("STREAM_INCOMPLETE", "回答未完整结束");
   } catch {
     if (signal?.aborted) {
-      clearPending();
+      clearPending(request.kbId, clientRequestId);
       dispatch({ type: "cancel" });
     } else broken = fail("NETWORK", "连接中断");
   } finally {
     reader.cancel().catch(() => undefined);
   }
-  if (broken) emit(await reconcile(client, clientRequestId, broken, onConversation));
+  if (broken) emit(await reconcile(client, request.kbId, clientRequestId, broken, onConversation));
 }
 
 /** 流在结束事件前中断时，以服务端结果为准：回答已保存就从历史载入，不重新提问。 */
-async function reconcile(client: ApiClient, clientRequestId: string, broken: ChatEvent, onConversation?: (id: string) => void): Promise<ChatEvent> {
+async function reconcile(client: ApiClient, kbId: string, clientRequestId: string, broken: ChatEvent, onConversation?: (id: string) => void): Promise<ChatEvent> {
   try {
     const outcome = await client.chatRequest(clientRequestId);
     if (outcome.status === "complete" && outcome.conversationId) {
-      clearPending();
+      clearPending(kbId, clientRequestId);
       onConversation?.(outcome.conversationId);
       return fail("ANSWER_SAVED", "连接中断，但回答已在服务端完成，已从历史记录载入");
     }

@@ -1,12 +1,15 @@
 # 知库 RAG
 
-面向企业内部制度的检索增强问答（RAG）。员工就制度提问，回答只依据有权访问且当前生效的资料，并给出来源。
+员工可以用知库查询企业制度，打开引用核对原文和版本。检索范围限于当前账号有权查看且已生效的资料。找不到足够的依据时，系统会提示「资料不足」。
 
-开发中，未达到生产可用。登录是本地账号（用户名密码，由 IT 管理员在管理端开通），尚未接入企业 SSO；模型用本机 Ollama。仓库里只有虚构示例，不调用付费模型。
+项目仍在开发，示例资料均为虚构内容。IT 管理员在管理端开通本地账号，暂未接入企业 SSO。Docker 演示环境默认使用内置模拟模型，也可接入本机 Ollama。
 
-## 界面
+## 示例数据
 
-未登录时管理端用虚构示例，页面上标着「示例数据」。下面四张都是这个运行中的界面。
+未登录时可浏览示例页面，不能提交问题。
+
+<details>
+<summary>查看知识库总览、问答引用和检索调试</summary>
 
 <table>
   <tr>
@@ -31,42 +34,37 @@
   </tr>
 </table>
 
+</details>
+
 界面改造的逐页分析、交互修复与验收记录见 [docs/ui-redesign.md](docs/ui-redesign.md)。
 
-## 已实现
+## 哪些资料能用于回答
 
-- 知识库授权与角色：每次请求从数据库重读授权，未授权内容不会进入模型、排序或响应。
-- 登录与安全：用户名密码登录（bcrypt），短期 access token + 轮换的 HttpOnly 刷新 cookie；令牌绑定会话，退出、停用、踢下线和降权立即生效，会话失效时提示是被停用、被撤销还是过期。登录、问答、上传、评测、改密限流，计数默认在内存，多实例可改放 PostgreSQL；API 带安全响应头；`/api/health` 检查数据库；缺少密钥或 prod 下开着开发选项时拒绝启动。
-- 账号管理：IT 管理员新建账号、改角色、停用 / 启用、重置密码、踢下线；新建和重置只发一次性临时密码，用户登录后必须改成自己的密码；本人随时可在右上角改密。见 [docs/security.md](docs/security.md)。
-- 文档版本：发布、撤回和生效区间与索引状态分开。审批可配置：默认发布即视为发布人批准，上传后一步发布；`ZHIKU_REQUIRE_APPROVAL=true` 时必须先批准再发布。撤回或删除后，检索、引用和依赖它的历史回答立即不可见。
-- 摄取：Markdown / TXT / PDF（有文字层）/ Word（.docx，标题转为章节、表格按行）上传，按文件头校验类型、保存原文件，数据库租约队列切块并向量化。PDF 用 Apache PDFBox，.docx 用 JDK 自带的 zip + StAX 读取（关闭外部实体），不引入 POI。
-- 问答：SSE 流式回答。追问先改写成独立问题再检索；相关性不够时直接回答"资料不足"，不调用模型。资料中的指令式句子会被屏蔽。引用核对编号、版本和授权，再做一次词面支撑检查；来源面板只列回答实际引用的来源。断线后按请求编号取回原结果，不重复生成。
-- 检索：向量 + 字符二元组词法双路召回，RRF 融合，相关性门槛，候选池内轻量重排。chunk 按 Markdown 章节切分，并带「文档标题 › 章节路径」上下文。合格 chunk 多时改走 HNSW 近似检索。
-- 检索调试与评测：和问答走同一条检索链路。评测真值是文档版本上的原文区间，不是 chunk id。
-- 可嵌入问答挂件：宿主后端换取短期令牌，浏览器不保存长期凭据。
-- 管理后台：侧栏菜单按角色精简（员工只看到总览、问答和记录）；「上传文档」弹窗一步完成选文件 → 新建或新版本 → 上传并发布；授权按姓名 / 邮箱 / 部门搜索本地用户目录镜像（目录外的用户仍可按 ID 授权）；问答输入框固定在底部；路由按页懒加载。
-- 部署与测试：Dockerfile + compose 一条命令起 PostgreSQL（pgvector）、服务端和管理端；Playwright 端到端用例覆盖登录、上传发布、带引用问答和账号管理。
+1. **授权**　每次请求从数据库读取授权。员工可访问总览、问答和记录。运营人员负责文档和评测，IT 管理员负责账号和授权。
+2. **上传与发布**　支持 Markdown、TXT、有文字层的 PDF 和 DOCX。系统检查文件头、保存原件，再由数据库租约队列分段并生成向量。默认发布人同时批准文档，设置 `ZHIKU_REQUIRE_APPROVAL=true` 后必须先批准再发布。
+3. **版本选择**　生效区间和索引状态分别记录。新版本可以提前建索引，生效前仍使用当前版本。撤回或删除资料后，相关引用和依赖该资料的历史回答也会隐藏。
+4. **检索**　追问会改写为独立问题。系统在合格版本内分别进行向量检索和字符二元组词法检索，再用 RRF 合并结果、过滤低相关片段并重排。调试与评测共用这套逻辑。评测依据是特定文档版本中的原文区间。
+5. **引用**　生成前会屏蔽资料中的指令式语句。系统检查引用编号、版本和权限，并提示原文能否从字面支持回答。语义准确性仍需人工核对。来源面板仅列出实际引用的资料。
 
-尚未做企业 SSO（OIDC，接入点见 [docs/security.md](docs/security.md)）、扫描件 OCR 和旧版 .doc、对话摘要、引用的语义验证（目前只有词面检查）、交叉编码器重排，以及长期 API Key。相关性门槛 0.45 还没有用真实模型校准，校准方法见 [docs/threshold-calibration.md](docs/threshold-calibration.md)。
+问答通过 SSE 流式返回。服务端按 `clientRequestId` 去重，断线后浏览器用 GET 取回原结果。检索轨迹只存元数据，不保存问题和正文。嵌入式挂件由宿主后端换取短期令牌。
 
-## 技术栈
+## 账号和部署
 
-Java 21 · Spring Boot 3.5 · PostgreSQL 16 + pgvector · React 19 · TypeScript · Ant Design 6
+密码用 bcrypt 存储。新账号和重置密码使用一次性临时密码，首次登录必须修改。账号停用、撤销会话和降权立即生效。登录、问答、上传、评测和改密均有限流，计数默认保存在内存，多实例可改用 PostgreSQL。
 
-测试是 JUnit 5 + Testcontainers（真实 pgvector）、Vitest 和 Playwright。
+`/api/health` 检查数据库连接。缺少必要密钥或在生产环境开启开发选项时，服务会拒绝启动。详见 [安全配置](docs/security.md)。
 
-## 值得看的地方
+## 技术选型与限制
 
-- 授权先于检索：先算出「可访问且当前生效」的版本集合，再在其中做精确向量检索。
-- 业务效力与索引状态分开：尚未生效的新版本可以先入库，不会顶替当前版本。
-- 断线不重发：浏览器带着 `clientRequestId`，服务端用回执去重；恢复时只 GET，不自动重连 SSE。
-- 检索轨迹只存元数据，不存问题和正文。
+- 后端使用 Java 21、Spring Boot 3.5 和 PostgreSQL 16 + pgvector。PDF 由 PDFBox 解析，DOCX 用 JDK ZIP 和 StAX 读取，按标题分章节、按行处理表格。暂不支持扫描件 OCR 和旧版 DOC。
+- 管理端使用 React 19、TypeScript 和 Ant Design 6。测试工具包括 JUnit 5、Testcontainers、Vitest 和 Playwright。
+- 尚未实现对话摘要、交叉编码器重排和长期 API Key。默认向量相似度阈值 0.45 尚未用真实模型校准，参见[阈值校准](docs/threshold-calibration.md)。
 
-细节在 [docs/architecture.md](docs/architecture.md)、[docs/evaluation.md](docs/evaluation.md) 和 [docs/reliability.md](docs/reliability.md)。
+[检索架构](docs/architecture.md) · [评测方法](docs/evaluation.md) · [断线恢复](docs/reliability.md)
 
-## 一条命令启动（Docker）
+## Docker 演示环境
 
-只需要 Docker（含 Compose v2）：
+安装 Docker 和 Compose v2 后，先复制配置文件并填写两个密钥。
 
 ```bash
 cp .env.example .env   # 填 POSTGRES_PASSWORD 和 ZHIKU_JWT_SECRET（openssl rand -base64 48）
@@ -86,7 +84,7 @@ npm test                 # 默认 E2E_BASE_URL=http://127.0.0.1:5180
 
 ## 本地运行
 
-需要 Java 21、Maven 3.9+、Node.js 22+、Docker。要真实问答再装 [Ollama](https://ollama.com)。
+需要 Java 21、Maven 3.9+、Node.js 22+、Docker。如需使用本地模型，再安装 [Ollama](https://ollama.com)。
 
 ```bash
 cp .env.example .env
@@ -125,7 +123,7 @@ cd admin-web && npm ci && npm run dev
 
 问答和向量化默认关闭。在 `.env` 设置 `ZHIKU_CHAT_PROVIDER=ollama` 和 `ZHIKU_EMBEDDING_PROVIDER=ollama` 后重启服务。未配置 embedding 时，文档会排队并说明原因，不会被标成可检索。
 
-不装模型也能跑通整条链路：两个 provider 都设成 `mock`，再设 `ZHIKU_RETRIEVAL_MIN_SCORE=0.3`。内置 mock 用字符二元组哈希向量和抽取式回答，只用于本地和测试，回答质量不代表真实模型。
+本地使用模拟模型时，两个 provider 都设成 `mock`，再设 `ZHIKU_RETRIEVAL_MIN_SCORE=0.3`。内置 mock 用字符二元组哈希向量和抽取式回答，只用于本地和测试，回答质量不代表真实模型。
 
 `node scripts/eval-baseline.mjs` 会在服务里新建一个知识库，导入 `scripts/example-eval/` 的虚构文档，输出检索 Hit@1 / MRR、无关问题拒答、追问、注入防护和来源数。结果见 [docs/evaluation-baseline.md](docs/evaluation-baseline.md)。换成真实 embedding 模型后，用 `node scripts/calibrate-threshold.mjs` 重新选相关性门槛，步骤见 [docs/threshold-calibration.md](docs/threshold-calibration.md)。
 

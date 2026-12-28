@@ -6,11 +6,13 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface Status {
   name: string;
+  /** 启用 prod 时为 production，旧服务返回 development。 */
   stage: string;
   prdVersion: string;
   modelEnabled: boolean;
   chatModel: string | null;
   embeddingModel: string | null;
+  /** 旧服务仅返回 exact-vector，新服务按部署配置返回 hybrid 或 vector。 */
   retrieval: string;
   businessTimeZone: string;
   maxUploadBytes: number;

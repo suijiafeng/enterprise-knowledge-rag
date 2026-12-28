@@ -20,6 +20,10 @@ describe("login page", () => {
     expect(html).not.toMatch(/<button[^>]*>[^<]*企业身份登录/);
   });
 
+  it("explains how to check an answer against the policy", () => {
+    expect(html).toContain("核对制度原文和版本");
+  });
+
   it("does not advertise capabilities the system lacks", () => {
     for (const claim of ["混合检索", "Rerank", "92.4%", "BM25"]) expect(html).not.toContain(claim);
     expect(html).toContain("授权范围");

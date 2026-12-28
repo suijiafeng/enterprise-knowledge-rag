@@ -4,9 +4,11 @@ import dev.zhiku.chat.ChatModel;
 import dev.zhiku.document.BusinessSettings;
 import dev.zhiku.embedding.EmbeddingProvider;
 import dev.zhiku.ingestion.IngestionSettings;
+import dev.zhiku.retrieval.RetrievalSettings;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -17,18 +19,22 @@ public class StatusController {
   private final ObjectProvider<EmbeddingProvider> embeddings;
   private final BusinessSettings business;
   private final IngestionSettings ingestion;
+  private final boolean production;
+  private final RetrievalSettings retrieval;
 
   private final boolean demo;
   private final boolean requireApproval;
   private final String demoPassword;
 
   public StatusController(ObjectProvider<ChatModel> chat, ObjectProvider<EmbeddingProvider> embeddings,
-      BusinessSettings business, IngestionSettings ingestion,
+      BusinessSettings business, IngestionSettings ingestion, Environment env, RetrievalSettings retrieval,
       @org.springframework.beans.factory.annotation.Value("${zhiku.demo.accounts:false}") boolean demo,
       @org.springframework.beans.factory.annotation.Value("${zhiku.demo.password:}") String demoPassword,
       @org.springframework.beans.factory.annotation.Value("${zhiku.document.require-approval:false}") boolean requireApproval) {
     this.requireApproval = requireApproval;
-    this.demo = demo;
+    this.production = env.matchesProfiles("prod");
+    this.retrieval = retrieval;
+    this.demo = demo && env.matchesProfiles("dev") && !production;
     this.demoPassword = demoPassword;
     this.chat = chat;
     this.embeddings = embeddings;
@@ -42,12 +48,12 @@ public class StatusController {
     var embedding = embeddings.getIfAvailable();
     var body = new LinkedHashMap<String, Object>();
     body.put("name", "知库");
-    body.put("stage", "development");
+    body.put("stage", production ? "production" : "development");
     body.put("prdVersion", "0.3");
     body.put("modelEnabled", chatModel != null);
     body.put("chatModel", chatModel == null ? null : chatModel.model());
     body.put("embeddingModel", embedding == null ? null : embedding.model());
-    body.put("retrieval", "exact-vector");
+    body.put("retrieval", retrieval.hybrid() ? "hybrid" : "vector");
     body.put("businessTimeZone", business.timeZone().getId());
     body.put("maxUploadBytes", ingestion.maxBytes());
     // 发布前是否需要单独「批准」；为 false 时管理端可以上传后一步发布。

@@ -4,6 +4,15 @@ import type { ApiClient, Status } from "../../api/client";
 import { LiveConfig } from "./LiveConfig";
 import "./settings.css";
 
+function retrievalLabel(method: string) {
+  switch (method) {
+    case "hybrid": return "向量与关键词混合检索";
+    case "vector": return "向量检索";
+    case "exact-vector": return "精确向量检索";
+    default: return method;
+  }
+}
+
 function Row2({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="param-row">
@@ -22,7 +31,7 @@ export function SettingsPage({ status, error, live }: { status: Status | undefin
           <Typography.Title level={3} className="page-title">系统设置</Typography.Title>
         </div>
       </div>
-      {error && <Alert type="error" showIcon className="scaffold-alert" title="无法读取服务状态" description={`请确认本地服务已启动（${error}）。`} />}
+      {error && <Alert type="error" showIcon className="scaffold-alert" title="无法读取服务状态" description={`请检查网络和服务连接（${error}）。`} />}
       {live && <LiveConfig client={live.client} kbId={live.kbId} />}
       {status && (
         <Row gutter={[16, 16]}>
@@ -39,7 +48,8 @@ export function SettingsPage({ status, error, live }: { status: Status | undefin
               <dl className="param-grid">
                 <Row2 label="允许格式" value={status.uploadFormats.join(" / ")} />
                 <Row2 label="单文件上限" value={`${Math.round(status.maxUploadBytes / 1024 / 1024)} MB`} />
-                <Row2 label="检索方式" value={status.retrieval === "exact-vector" ? "授权范围内精确向量检索" : status.retrieval} />
+                <Row2 label="运行环境" value={status.stage === "production" ? "生产环境" : status.stage === "development" ? "开发环境" : status.stage} />
+                <Row2 label="检索方式" value={retrievalLabel(status.retrieval)} />
                 <Row2 label="业务时区" value={status.businessTimeZone} />
               </dl>
             </Card>

@@ -52,7 +52,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [selected, setSelected] = useState<string>();
   const [question, setQuestion] = useState("");
   const { panel: sourcesPanel, jumpToCitation, returnToAnswer } = useCitationJump();
-  const [active, setActive] = useState<number>();
+  const [highlight, setHighlight] = useState<{ messageId: string; index: number }>();
   const notice = useNotice();
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const showEarlier = useRef(false);
@@ -60,23 +60,31 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [stream, dispatch] = useReducer(chatReducer, initialChatState);
   const abort = useRef<AbortController>(undefined);
   const gate = useRef(createRequestGate());
+  const session = useRef(0);
+  const drafts = useRef(new Map<string | undefined, string>());
+  const historyLoads = useRef(createRequestGate());
+  const listLoads = useRef(createRequestGate());
 
   /** 放弃当前请求：中止它，忽略其迟到的事件并清空草稿。 */
   const leave = useCallback(() => {
     abort.current?.abort();
     gate.current.invalidate();
+    historyLoads.current.invalidate();
+    session.current++;
+    setOlderCursor(null);
+    setSelected(undefined);
+    setHighlight(undefined);
     followBottom.current = true;
     dispatch({ type: "reset" });
   }, []);
 
-  const loads = useRef(createRequestGate());
   const loadConversations = useCallback(async () => {
-    const g = loads.current.next();
+    const g = listLoads.current.next();
     try {
       const all = await client.conversations();
-      if (loads.current.isCurrent(g)) setConversations(all.filter((c) => c.kbId === kbId));
+      if (listLoads.current.isCurrent(g)) setConversations(all.filter((c) => c.kbId === kbId));
     } catch {
-      if (loads.current.isCurrent(g)) notice.error("无法读取会话历史");
+      if (listLoads.current.isCurrent(g)) notice.error("无法读取会话历史");
     }
   }, [client, kbId]);
 
@@ -86,83 +94,93 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
       setOlderCursor(null);
       return;
     }
-    const g = loads.current.next();
+    const g = historyLoads.current.next();
     try {
       if (client.messagePage) {
         const page = await client.messagePage(id, { limit: HISTORY_PAGE, ...(before ? { before } : {}) });
-        if (!loads.current.isCurrent(g)) return;
+        if (!historyLoads.current.isCurrent(g)) return;
         showEarlier.current = Boolean(before);
         setHistory((current) => before ? [...page.items, ...current] : page.items);
         setOlderCursor(page.nextCursor);
         if (!before) setSelected(page.items.at(-1)?.id);
       } else {
         const messages = await client.messages(id);
-        if (!loads.current.isCurrent(g)) return;
+        if (!historyLoads.current.isCurrent(g)) return;
         setHistory(messages);
         setOlderCursor(null);
         setSelected(messages.at(-1)?.id);
       }
     } catch {
-      if (loads.current.isCurrent(g)) notice.error("无法读取该会话");
+      if (historyLoads.current.isCurrent(g)) notice.error("无法读取该会话");
     } finally {
-      if (loads.current.isCurrent(g)) setHistoryLoading(false);
+      if (historyLoads.current.isCurrent(g)) setHistoryLoading(false);
     }
   }, [client]);
 
   /** 切换或新建会话：作废迟到的历史响应，并立即清空上一会话的内容。 */
   const openConversation = (id: string | undefined) => {
     leave();
-    loads.current.invalidate();
+    if (question) drafts.current.set(conversationId, question);
+    setQuestion(drafts.current.get(id) ?? "");
+    drafts.current.delete(id);
     setConversationId(id);
     setHistory([]);
-    setSelected(undefined);
     setHistoryLoading(id !== undefined);
     if (id) void loadHistory(id);
   };
 
   useEffect(() => {
     leave();
+    drafts.current.clear();
+    setConversations([]);
     setConversationId(undefined);
+    setQuestion("");
     setHistory([]);
-    setOlderCursor(null);
     setHistoryLoading(false);
     void loadConversations();
+    return () => {
+      session.current++;
+      gate.current.invalidate();
+      listLoads.current.invalidate();
+      historyLoads.current.invalidate();
+      abort.current?.abort();
+    };
   }, [loadConversations, leave]);
 
   useEffect(() => {
     const pending = loadPending(kbId);
     if (!pending) return undefined;
+    const generation = gate.current.next();
     let stopped = false;
+    const stale = () => stopped || !gate.current.isCurrent(generation);
     void (async () => {
       try {
         let outcome = await client.chatRequest(pending.requestId);
-        for (let attempt = 0; attempt < 3 && !stopped && recoveryAction(outcome.status) === "wait"; attempt++) {
+        for (let attempt = 0; attempt < 3 && !stale() && recoveryAction(outcome.status) === "wait"; attempt++) {
           await new Promise((resolve) => setTimeout(resolve, 400));
-          if (stopped) return;
+          if (stale()) return;
           outcome = await client.chatRequest(pending.requestId);
         }
-        if (stopped) return;
+        if (stale()) return;
         const action = recoveryAction(outcome.status);
         if (action !== "load" || !outcome.conversationId) {
           if (action === "wait") notice.info("上一次提问已提交，仍在生成。刷新只会查询，不会重新发送。", 5);
-          else clearPending();
+          else clearPending(kbId, pending.requestId);
           return;
         }
-        clearPending();
+        clearPending(kbId, pending.requestId);
         notice.success("已按原请求编号恢复，没有重新发送。");
         setConversationId(outcome.conversationId);
         setHistoryLoading(true);
         await loadHistory(outcome.conversationId);
       } catch {
-        if (!stopped) clearPending();
+        if (!stale()) notice.error("上次提问的结果暂时无法读取，刷新后可重试");
       }
     })();
     return () => {
       stopped = true;
     };
   }, [kbId, client, loadHistory]);
-
-  useEffect(() => () => abort.current?.abort(), []);
 
   const running = stream.status === "streaming" || stream.status === "validated";
   const send = async (text: string) => {
@@ -181,8 +199,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         onConversation: (id) => { if (current()) { target = id; setConversationId(id); } },
       });
     if (!current()) return;
-    await loadConversations();
-    await loadHistory(target);
+    await Promise.all([loadConversations(), loadHistory(target)]);
   };
 
   const stop = () => {
@@ -238,7 +255,9 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   }, [history, stream.text, stream.status, running, scrollPosition]);
 
   const selectedMessage = history.find((m) => m.id === selected);
-  const citations = visibleCitations(running, stream.citations, selectedMessage);
+  const visible = selectedMessage?.status === "complete" && !selectedMessage.hidden ? selectedMessage : undefined;
+  const citations = visibleCitations(running, stream.citations, visible);
+  const active = !running && highlight?.messageId === visible?.id ? highlight?.index : undefined;
 
   return (
     <div className="page qa-page qa-workbench">
@@ -270,20 +289,27 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <Alert type="warning" showIcon title="来源已撤回或变更，这条回答已隐藏" />
                 ) : (
                   <>
-                    <AnswerText text={m.answer ?? ""} citations={running ? [] : m.citations} activeIndex={m.id === selected ? active : undefined} onCite={setActive} onOpenCitation={(index, origin) => { setSelected(m.id); jumpToCitation(index, origin, m.id); }} />
+                    <AnswerText
+                      text={m.answer ?? ""}
+                      citations={running ? [] : m.citations}
+                      activeIndex={m.id === selected ? active : undefined}
+                      onCite={(index) => setHighlight(index ? { messageId: m.id, index } : undefined)}
+                      onOpenCitation={(index, origin) => { setSelected(m.id); jumpToCitation(index, origin, m.id); }}
+                    />
                     <div className="answer-foot">
                       <span className="qa-validation">{VALIDATED_NOTE}</span>
                       {m.support && <SupportTag support={m.support} />}
                       {m.stale && <Tag color="orange">所依据版本已不是当前生效版本</Tag>}
                     </div>
                     <FeedbackBar current={m.feedback} onSubmit={async (body) => {
+                      const startedIn = session.current;
                       try {
                         await client.rate(m.id, body);
                       } catch (e) {
-                        notice.error("反馈提交失败");
+                        if (session.current === startedIn) notice.error("反馈提交失败");
                         throw e;
                       }
-                      await loadHistory(conversationId);
+                      if (session.current === startedIn) await loadHistory(conversationId);
                     }} />
                   </>
                 )}
@@ -330,7 +356,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         </Card>
 
         <Card size="small" className="qa-sources-pane" title="引用来源">
-          <div ref={sourcesPanel}><Sources citations={citations} active={active} returnToAnswer={index => returnToAnswer(index, running ? undefined : selectedMessage?.id)} /></div>
+          <div ref={sourcesPanel}><Sources citations={citations} active={active} returnToAnswer={index => returnToAnswer(index, visible?.id)} /></div>
         </Card>
 
         <Card size="small" className="qa-history-pane" title="会话历史">

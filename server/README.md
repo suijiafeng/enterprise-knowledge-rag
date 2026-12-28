@@ -14,6 +14,8 @@ mvn -B clean verify
 
 `/api/status`、`/api/health` 与 `/api/auth/*` 公开；其余 `/api/**` 需要 Bearer JWT，非 `/api` 路径一律拒绝。生产只接受 `/api/auth/login` 签发、绑定会话的 access token，每个请求核对会话与账号角色；授权库每请求从数据库读取。演示账号和开发令牌只在 `dev` 配置下存在，`prod` 配置（`SPRING_PROFILES_ACTIVE=prod`）下打开它们、缺少密钥或数据库密码都会拒绝启动。生产账号由管理员写入 `app_account`（bcrypt 哈希），没有默认用户或后门。
 
+正式部署时将 `SPRING_PROFILES_ACTIVE` 设为 `prod`。服务启动时检查 `ZHIKU_CHAT_PROVIDER` 和 `ZHIKU_EMBEDDING_PROVIDER`。两项都支持 `ollama`，也可以用 `none` 明确关闭对应能力。模拟模型和拼写错误会阻止生产实例启动。上线前在「系统设置」核对运行环境、模型和检索方式，并用已授权的测试资料验证回答与引用。
+
 部署相关配置（都有默认值）：
 
 | 变量 | 默认 | 说明 |

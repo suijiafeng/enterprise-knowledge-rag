@@ -70,7 +70,7 @@ export function LoginPage({ onLogin, onBrowseSamples, demo, sessionLost = false,
   const [focusSubmit, setFocusSubmit] = useState(false);
   const ready = Boolean(username.trim() && password) && wait === 0;
 
-  /** 填入演示账号后焦点落到登录按钮：要等按钮因字段填好而可用之后再聚焦。 */
+  /** 等表单更新、登录按钮可用后再聚焦。 */
   useEffect(() => {
     if (!focusSubmit || !ready) return;
     submitRef.current?.focus();
@@ -122,8 +122,8 @@ export function LoginPage({ onLogin, onBrowseSamples, demo, sessionLost = false,
         <section className="zk-login-intro" aria-label="知库 RAG">
           <div className="zk-login-brand"><BrandMark /><div><b>知库 RAG</b><span>企业知识库</span></div></div>
           <div className="zk-login-intro-copy">
-            <h2>查制度，<br />看依据</h2>
-            <p>在授权范围内检索，结合来源阅读回答</p>
+            <h2>查询企业制度</h2>
+            <p>仅检索授权范围内的有效资料。打开回答中的引用，核对制度原文和版本。</p>
           </div>
         </section>
         <main className="zk-login-stage">

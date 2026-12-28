@@ -10,6 +10,14 @@ const status: Status = {
 };
 
 describe("settings page", () => {
+  it.each([["hybrid", "向量与关键词混合检索"], ["vector", "向量检索"], ["exact-vector", "精确向量检索"]])(
+    "shows the configured search method for %s", (retrieval, label) => {
+      const html = renderToStaticMarkup(<SettingsPage status={{ ...status, stage: "production", retrieval }} error={undefined} />);
+      expect(html).toContain(label);
+      expect(html).toContain("生产环境");
+    },
+  );
+
   it("shows the real server configuration read-only", () => {
     const html = renderToStaticMarkup(<SettingsPage status={status} error={undefined} />);
     expect(html).toContain("ollama:qwen3.5:latest");
