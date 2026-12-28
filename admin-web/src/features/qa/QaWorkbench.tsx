@@ -15,10 +15,10 @@ export function QaWorkbench({ data }: { data: QaData }) {
   const [sourcesOpen, setSourcesOpen] = useState(true);
   const [replayOpen, setReplayOpen] = useState(false);
   const replayId = useId();
-  const { panel: sourcesPanel, jumpToCitation } = useCitationJump();
-  const revealCitation = (index: number) => {
+  const { panel: sourcesPanel, jumpToCitation, returnToAnswer } = useCitationJump();
+  const revealCitation = (index: number, origin: HTMLButtonElement) => {
     setSourcesOpen(true);
-    jumpToCitation(index);
+    jumpToCitation(index, origin);
   };
   const [active, setActive] = useState<number | undefined>();
   const [stream, dispatch] = useReducer(chatReducer, initialChatState);
@@ -69,7 +69,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
                 <div className="answer-head">
                   <div className="answer-name">知库助手</div>
                 </div>
-                <AnswerText text={data.sample.answer} citationCount={data.sample.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
+                <AnswerText text={data.sample.answer} citations={data.sample.citations} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
                 <div className="answer-foot">
                   <span className="qa-validation">{VALIDATED_NOTE}</span>
                 </div>
@@ -91,7 +91,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
             )}
             {stream.status === "complete" && (
               <>
-                <AnswerText text={stream.text} citationCount={stream.citations.length} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
+                <AnswerText text={stream.text} citations={stream.citations} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
                 <span className="qa-validation">{VALIDATED_NOTE}</span>
                 <Button size="small" onClick={replay}>再次回放</Button>
               </>
@@ -110,19 +110,23 @@ export function QaWorkbench({ data }: { data: QaData }) {
         {sourcesOpen && (
           <Card size="small" className="qa-sources-pane" title="检索来源" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
             <div ref={sourcesPanel}>
-              {data.sources.map((s, i) => (
-                <div key={s.chunk} data-qa-citation={i + 1} tabIndex={-1} className={active === i + 1 ? "source-card active" : "source-card"}>
-                  <div className="source-head">
-                    <span className="chunk-seq">#{i + 1}</span>
-                    <span className="source-title" title={s.title}>{s.title}</span>
+              {data.sources.map((s, i) => {
+                const back = returnToAnswer(i + 1);
+                return (
+                  <div key={s.chunk} data-qa-citation={i + 1} tabIndex={-1} className={active === i + 1 ? "source-card active" : "source-card"}>
+                    <div className="source-head">
+                      <span className="chunk-seq">[{i + 1}]</span>
+                      <span className="source-title" title={s.title}>{s.title}</span>
+                      {back && <Button type="link" size="small" onClick={back}>返回回答</Button>}
+                    </div>
+                    <div className="chunk-text">{s.excerpt}</div>
+                    <details className="source-detail">
+                      <summary>检索详情</summary>
+                      <span>片段 {s.chunk} · 相似度 {s.similarity.toFixed(2)}</span>
+                    </details>
                   </div>
-                  <div className="chunk-text">{s.excerpt}</div>
-                  <details className="source-detail">
-                    <summary>检索详情</summary>
-                    <span>片段 {s.chunk} · 相似度 {s.similarity.toFixed(2)}</span>
-                  </details>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
         )}

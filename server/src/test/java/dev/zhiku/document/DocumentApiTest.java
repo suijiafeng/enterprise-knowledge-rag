@@ -3,6 +3,7 @@ package dev.zhiku.document;
 import static dev.zhiku.support.TestJwt.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -65,8 +67,15 @@ class DocumentApiTest extends IntegrationTest {
     return id(postJson("/api/knowledge-bases/" + kb + "/documents/" + doc + "/versions", body, operator, Role.KB_OPERATOR).andExpect(status().isCreated()));
   }
 
+  void upload(String base) throws Exception {
+    var req = multipart(base + "/content").file(new MockMultipartFile("file", "policy.txt", "text/plain", new byte[] {65}));
+    req.with(r -> { r.setMethod("PUT"); return r; });
+    mvc.perform(as(req, operator, Role.KB_OPERATOR)).andExpect(status().isAccepted());
+  }
+
   void approveAndPublish(UUID doc, UUID version) throws Exception {
     var base = "/api/knowledge-bases/" + kb + "/documents/" + doc + "/versions/" + version;
+    upload(base);
     mvc.perform(as(post(base + "/approve"), operator, Role.KB_OPERATOR)).andExpect(status().isNoContent());
     mvc.perform(as(post(base + "/publish"), operator, Role.KB_OPERATOR)).andExpect(status().isNoContent());
   }
@@ -123,6 +132,9 @@ class DocumentApiTest extends IntegrationTest {
     var doc = createDocument(kb);
     var version = createVersion(doc, "v1", "2026-01-01", null);
     var base = "/api/knowledge-bases/" + kb + "/documents/" + doc + "/versions/" + version;
+    mvc.perform(as(post(base + "/approve"), operator, Role.KB_OPERATOR)).andExpect(status().isConflict());
+    mvc.perform(as(post(base + "/publish"), operator, Role.KB_OPERATOR)).andExpect(status().isConflict());
+    upload(base);
     mvc.perform(as(post(base + "/publish"), operator, Role.KB_OPERATOR)).andExpect(status().isNoContent());
     assertThat(jdbc.queryForObject("SELECT approved_by FROM content_version WHERE id = ?", UUID.class, version)).isEqualTo(operator);
     assertThat(jdbc.queryForObject("SELECT detail->>'autoApproved' FROM audit_event WHERE target = ? AND action = 'VERSION_PUBLISH'",

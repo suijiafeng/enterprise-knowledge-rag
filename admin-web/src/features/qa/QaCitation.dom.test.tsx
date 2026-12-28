@@ -28,4 +28,8 @@ it("点击回答中的引用会打开已收起的来源并定位到引用条目"
   const target = document.querySelector("[data-qa-citation='1']");
   expect(target?.classList.contains("active")).toBe(true);
   expect(document.activeElement).toBe(target);
+  fireEvent.click(screen.getByRole("button", { name: "返回回答" }));
+  const mark = screen.getByRole("button", { name: "来源 1" });
+  expect(document.activeElement).toBe(mark);
+  expect(mark.title).toContain("员工手册 v3.2.pdf");
 });

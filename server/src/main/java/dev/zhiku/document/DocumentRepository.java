@@ -86,11 +86,13 @@ public class DocumentRepository {
   }
 
   public int approve(UUID versionId, UUID by) {
-    return jdbc.update("UPDATE content_version SET approved_by = ?, approved_at = now() WHERE id = ? AND approved_at IS NULL AND withdrawn_at IS NULL", by, versionId);
+    return jdbc.update("UPDATE content_version SET approved_by = ?, approved_at = now() WHERE id = ? AND approved_at IS NULL AND withdrawn_at IS NULL "
+        + "AND EXISTS (SELECT 1 FROM content_blob WHERE version_id = content_version.id)", by, versionId);
   }
 
   public int publish(UUID versionId, UUID by) {
-    return jdbc.update("UPDATE content_version SET published_by = ?, published_at = now() WHERE id = ? AND approved_at IS NOT NULL AND published_at IS NULL AND withdrawn_at IS NULL", by, versionId);
+    return jdbc.update("UPDATE content_version SET published_by = ?, published_at = now() WHERE id = ? AND approved_at IS NOT NULL AND published_at IS NULL AND withdrawn_at IS NULL "
+        + "AND EXISTS (SELECT 1 FROM content_blob WHERE version_id = content_version.id)", by, versionId);
   }
 
   public int withdraw(UUID versionId) {

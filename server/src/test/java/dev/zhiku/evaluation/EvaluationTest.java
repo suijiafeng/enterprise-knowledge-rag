@@ -58,12 +58,13 @@ class EvaluationTest extends IntegrationTest {
     var doc = UUID.randomUUID();
     var version = UUID.randomUUID();
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, ?, ?)", doc, kb, title, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?, now(), now())", version, doc, operator);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by) "
+        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?)", version, doc, operator);
     var req = multipart("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/content", kb, doc, version)
         .file(new MockMultipartFile("file", "doc.md", "text/markdown", text.getBytes(StandardCharsets.UTF_8)));
     req.with(r -> { r.setMethod("PUT"); return r; });
     mvc.perform(as(req, operator, Role.KB_OPERATOR)).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", version);
     assertThat(worker.processNext()).isTrue();
     return version;
   }
@@ -410,12 +411,13 @@ class EvaluationTest extends IntegrationTest {
     var future = UUID.randomUUID();
     var doc = UUID.randomUUID();
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, '新制度', ?)", doc, kb, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v2', '2099-01-01T00:00:00Z', ?, now(), now())", future, doc, operator);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by) "
+        + "VALUES (?, ?, 'v2', '2099-01-01T00:00:00Z', ?)", future, doc, operator);
     var req = multipart("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/content", kb, doc, future)
         .file(new MockMultipartFile("file", "doc.md", "text/markdown", "# 新年假\n\n2099 年起年假统一为 20 天。".getBytes(StandardCharsets.UTF_8)));
     req.with(r -> { r.setMethod("PUT"); return r; });
     mvc.perform(as(req, operator, Role.KB_OPERATOR)).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", future);
     assertThat(worker.processNext()).isTrue();
 
     var now = id(createCase(caseJson("2099 年年假几天", future, "年假统一为 20 天")));

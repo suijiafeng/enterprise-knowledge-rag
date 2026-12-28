@@ -39,19 +39,19 @@ describe("qa workbench", () => {
 
 describe("answer text", () => {
   it("turns citation markers into buttons bound to their source", () => {
-    const html = renderToStaticMarkup(<AnswerText text="甲[1]乙[2]" citationCount={2} onCite={() => {}} />);
+    const html = renderToStaticMarkup(<AnswerText text="甲[1]乙[2]" citations={qaFixture.sample.citations} onCite={() => {}} />);
     expect(html.match(/<button/g)).toHaveLength(2);
     expect(html).toContain('aria-label="来源 1"');
   });
 
   it("leaves markers without a matching citation as plain text", () => {
-    const html = renderToStaticMarkup(<AnswerText text="甲[3]" citationCount={2} onCite={() => {}} />);
+    const html = renderToStaticMarkup(<AnswerText text="甲[3]" citations={qaFixture.sample.citations} onCite={() => {}} />);
     expect(html).not.toContain("<button");
     expect(html).toContain("[3]");
   });
 
   it("escapes model output instead of rendering HTML", () => {
-    const html = renderToStaticMarkup(<AnswerText text="<img src=x onerror=1>[1]" citationCount={1} onCite={() => {}} />);
+    const html = renderToStaticMarkup(<AnswerText text="<img src=x onerror=1>[1]" citations={qaFixture.sample.citations.slice(0, 1)} onCite={() => {}} />);
     expect(html).not.toContain("<img");
   });
 });

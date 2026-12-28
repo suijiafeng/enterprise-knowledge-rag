@@ -3,6 +3,7 @@ package dev.zhiku.document;
 import static dev.zhiku.support.TestJwt.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -52,6 +54,10 @@ class DocumentApprovalRequiredTest extends IntegrationTest {
         .andExpect(jsonPath("$.message").value("Version must be approved before publishing"));
     assertThat(jdbc.queryForObject("SELECT approved_at IS NULL FROM content_version WHERE id = ?", Boolean.class, version)).isTrue();
 
+    mvc.perform(as(post(base + "/approve"))).andExpect(status().isConflict());
+    var req = multipart(base + "/content").file(new MockMultipartFile("file", "policy.txt", "text/plain", new byte[] {65}));
+    req.with(r -> { r.setMethod("PUT"); return r; });
+    mvc.perform(as(req)).andExpect(status().isAccepted());
     mvc.perform(as(post(base + "/approve"))).andExpect(status().isNoContent());
     mvc.perform(as(post(base + "/publish"))).andExpect(status().isNoContent());
     mvc.perform(get("/api/status")).andExpect(jsonPath("$.requireApproval").value(true));

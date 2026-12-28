@@ -20,6 +20,16 @@ public class IngestionRepository {
     this.jdbc = jdbc;
   }
 
+  /** 耗时操作结束后再锁定文档和版本，删除或撤回先提交时不再写入。 */
+  public boolean lockForWrite(UUID documentId, UUID versionId, boolean uploading) {
+    return !jdbc.queryForList("""
+        SELECT 1 FROM document d JOIN content_version v ON v.document_id = d.id
+        WHERE d.id = ? AND v.id = ? AND d.deleted_at IS NULL AND v.withdrawn_at IS NULL
+          AND (NOT ? OR (v.approved_at IS NULL AND v.published_at IS NULL))
+        FOR SHARE OF d FOR UPDATE OF v
+        """, Integer.class, documentId, versionId, uploading).isEmpty();
+  }
+
   public boolean hasBlob(UUID versionId) {
     return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM content_blob WHERE version_id = ?)", Boolean.class, versionId));
   }

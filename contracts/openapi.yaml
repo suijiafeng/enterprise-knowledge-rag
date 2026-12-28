@@ -602,7 +602,8 @@ paths:
     post:
       operationId: transitionVersion
       description: >-
-        MANAGE_DOCUMENTS. Audited. Invalid state returns 409. By default (zhiku.document.require-approval=false) publish also
+        MANAGE_DOCUMENTS. Audited. Approval and publication require uploaded content, independently of indexing.
+        Invalid state returns 409. By default (zhiku.document.require-approval=false) publish also
         approves the version as the publisher (audit detail autoApproved), so upload-then-publish is one step; with
         require-approval=true publish needs a prior approve (409 "Version must be approved before publishing").
       responses:
@@ -620,7 +621,7 @@ paths:
         MANAGE_DOCUMENTS. .md/.markdown/.txt (UTF-8, no binary control characters), .pdf (text layer only; scanned or
         encrypted PDFs are 422) or .docx (headings become Markdown headings, tables become rows; legacy .doc is 422). The type
         comes from the file name and is checked against the file signature (client content type ignored). Non-empty text,
-        at most 20 MB. The original file is stored. Content is immutable per version. The file and a queued job are stored in one
+        at most 20 MB. The original file is stored. Only draft versions accept uploads. Content is immutable per version. The file and a queued job are stored in one
         transaction; parsing and chunking run later in the durable worker. Audited with size and SHA-256 only.
       requestBody:
         required: true
@@ -992,7 +993,8 @@ paths:
       description: >-
         MANAGE_DOCUMENTS. Replaces every chunk of the version and re-embeds them with the configured embedding model.
         Text must match the normalized source at [startOffset, endOffset), allowing whitespace normalization.
-        Only the source substring is indexed. Altered text, withdrawn or deleted sources are rejected. At least one chunk.
+        Only the source substring is indexed. Overlaps are allowed. Every non-whitespace character must remain covered.
+        Altered text, withdrawn or deleted sources are rejected. At least one chunk.
         The source file is not rewritten. Takes effect in retrieval immediately. 503 when no embedding model is configured.
       requestBody:
         required: true
@@ -1016,6 +1018,7 @@ paths:
         '200': {description: Saved chunks}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
   /api/knowledge-bases/{kbId}/eval-runs/latest:

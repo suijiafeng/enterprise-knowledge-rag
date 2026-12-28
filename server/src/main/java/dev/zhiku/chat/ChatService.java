@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 回答流水线：授权检索 -> 模型草稿 -> 引用元数据检查 -> 重新检查访问权限和
- * 效力 -> 持久化 -> validated -> done。任何失败都发出终止错误且不保存任何内容。
+ * 效力 -> validated -> 复核授权并持久化 -> done。失败记录不含回答正文。
  */
 @Service
 public class ChatService {
@@ -314,14 +314,6 @@ public class ChatService {
       return;
     }
 
-    UUID[] stored = tx.execute(status -> {
-      var id = conversationId != null ? conversationId
-          : repository.createConversation(scope.enterpriseId(), scope.userId(), kbId, title(question));
-      var messageId = repository.saveMessage(id, question, text, model.model(), sources, dependencies(conversationId, context));
-      link(turn, messageId);
-      return new UUID[] {id, messageId};
-    });
-
     // 送入模型的全部来源都保存为依赖（撤回任何一条都会隐藏这条回答）；展示时只列出回答真正引用的。
     var cited = CitationSupport.cited(text);
     var citations = new ArrayList<Map<String, Object>>();
@@ -332,16 +324,41 @@ public class ChatService {
     }
     var support = CitationSupport.check(text, sources.stream().map(Candidate::searchText).toList());
     if (!sessions.stillPermits(scope, ASK_AND_CITE)) {
-      error(sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId, traceId);
+      fail(turn, sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId);
       return;
     }
-    sink.send("validated", Map.of("citations", citations, "validation", "metadata-only", "support", supportView(support)));
-    retrieval.recordGeneration(turn.traceId(), Stage.timed("generation", "上下文与生成", "success", turn.modelStarted()[0],
+    boolean disconnected = false;
+    try {
+      sink.send("validated", Map.of("citations", citations, "validation", "metadata-only", "support", supportView(support)));
+    } catch (IOException e) {
+      // 生成已经结束。网络断开时仍复核权限，允许客户端通过原请求编号取回结果。
+      disconnected = true;
+    }
+    var stage = Stage.timed("generation", "上下文与生成", "success", turn.modelStarted()[0],
         "入模 " + sources.size() + " 块" + (squeezedOut == 0 ? "" : "（预算挤出 " + squeezedOut + " 块）")
             + (droppedTurns == 0 ? "" : "（前序对话省略 " + droppedTurns + " 轮）")
             + (maskedInstructions(sources) == 0 ? "" : " · 屏蔽资料中疑似指令 " + maskedInstructions(sources) + " 处")
-            + " · 模型 " + model.model() + " · 引用元数据检查通过 · 引用支撑 " + support.supported() + "/" + support.checked() + " 句"));
-    retrieval.linkMessage(turn.traceId(), stored[1]);
+            + " · 模型 " + model.model() + " · 引用元数据检查通过 · 引用支撑 " + support.supported() + "/" + support.checked() + " 句");
+    UUID[] stored;
+    try {
+      stored = tx.execute(status -> {
+        var changedAtValidation = recheck(scope, kbId, sources, conversationId, context);
+        if (changedAtValidation != null) throw new Stopped(changedAtValidation);
+        var id = conversationId != null ? conversationId
+            : repository.createConversation(scope.enterpriseId(), scope.userId(), kbId, title(question));
+        var messageId = repository.saveMessage(id, question, text, model.model(), sources, dependencies(conversationId, context));
+        link(turn, messageId);
+        retrieval.recordGeneration(turn.traceId(), stage);
+        retrieval.linkMessage(turn.traceId(), messageId);
+        // 以提交为完成边界。撤权先发生时，消息、回执和成功轨迹一起回滚。
+        if (!sessions.lockForCompletion(scope, ASK_AND_CITE)) throw new Stopped("ACCESS_REVOKED");
+        return new UUID[] {id, messageId};
+      });
+    } catch (Stopped e) {
+      fail(turn, sink, e.code, STOP_MESSAGE.get(e.code), requestId);
+      return;
+    }
+    if (disconnected) return;
     var done = new LinkedHashMap<String, Object>();
     done.put("status", "complete");
     done.put("finishReason", "stop");
@@ -349,8 +366,7 @@ public class ChatService {
     done.put("messageId", stored[1].toString());
     done.put("traceId", turn.traceId().toString());
     done.put("latencyMs", (System.nanoTime() - startedAt) / 1_000_000);
-    if (sessions.stillPermits(scope, ASK_AND_CITE)) sink.send("done", done);
-    else error(sink, "ACCESS_REVOKED", STOP_MESSAGE.get("ACCESS_REVOKED"), requestId, traceId);
+    sink.send("done", done);
   }
 
   /**

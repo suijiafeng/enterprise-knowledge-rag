@@ -82,12 +82,13 @@ class PipelineTest extends IntegrationTest {
     var doc = UUID.randomUUID();
     var version = UUID.randomUUID();
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, ?, ?)", doc, kb, title, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?, now(), now())", version, doc, operator);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by) "
+        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?)", version, doc, operator);
     var req = multipart("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/content", kb, doc, version)
         .file(new MockMultipartFile("file", "doc.md", "text/markdown", text.getBytes(StandardCharsets.UTF_8)));
     req.with(r -> { r.setMethod("PUT"); return r; });
     mvc.perform(req.header(HttpHeaders.AUTHORIZATION, auth())).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", version);
     assertThat(worker.processNext()).isTrue();
   }
 

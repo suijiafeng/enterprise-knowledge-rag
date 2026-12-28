@@ -16,21 +16,29 @@ import "./workbench.css";
 const VALIDATED_NOTE = "来源信息检查通过，请核对内容";
 const HISTORY_PAGE = 2;
 
-function Sources({ citations, active }: { citations: Citation[]; active: number | undefined }) {
+function Sources({ citations, active, returnToAnswer }: {
+  citations: Citation[];
+  active: number | undefined;
+  returnToAnswer: (index: number) => (() => void) | undefined;
+}) {
   if (citations.length === 0) return <Typography.Text type="secondary">选择回答查看来源</Typography.Text>;
   const cited = citedSources(citations);
   if (cited.length === 0) return <Typography.Text type="secondary">此回答无引用来源</Typography.Text>;
   return (
     <>
-      {cited.map((c) => (
-        <div key={`${c.versionId}-${c.index}`} data-qa-citation={c.index} tabIndex={-1} className={active === c.index ? "source-card active" : "source-card"}>
-          <div className="source-head">
-            <span className="chunk-seq">#{c.index}</span>
-            <span className="source-title" title={c.title}>{c.title}</span>
+      {cited.map((c) => {
+        const back = returnToAnswer(c.index);
+        return (
+          <div key={`${c.versionId}-${c.index}`} data-qa-citation={c.index} tabIndex={-1} className={active === c.index ? "source-card active" : "source-card"}>
+            <div className="source-head">
+              <span className="chunk-seq">[{c.index}]</span>
+              <span className="source-title" title={c.title}>{c.title}</span>
+              {back && <Button type="link" size="small" onClick={back}>返回回答</Button>}
+            </div>
+            <div className="chunk-text">{c.excerpt}</div>
           </div>
-          <div className="chunk-text">{c.excerpt}</div>
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -43,7 +51,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [question, setQuestion] = useState("");
-  const { panel: sourcesPanel, jumpToCitation } = useCitationJump();
+  const { panel: sourcesPanel, jumpToCitation, returnToAnswer } = useCitationJump();
   const [active, setActive] = useState<number>();
   const notice = useNotice();
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
@@ -262,7 +270,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <Alert type="warning" showIcon title="来源已撤回或变更，这条回答已隐藏" />
                 ) : (
                   <>
-                    <AnswerText text={m.answer ?? ""} citationCount={m.citations.length} activeIndex={m.id === selected ? active : undefined} onCite={setActive} onOpenCitation={(index) => { if (!running) { setSelected(m.id); jumpToCitation(index); } }} />
+                    <AnswerText text={m.answer ?? ""} citations={running ? [] : m.citations} activeIndex={m.id === selected ? active : undefined} onCite={setActive} onOpenCitation={(index, origin) => { setSelected(m.id); jumpToCitation(index, origin, m.id); }} />
                     <div className="answer-foot">
                       <span className="qa-validation">{VALIDATED_NOTE}</span>
                       {m.support && <SupportTag support={m.support} />}
@@ -322,7 +330,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         </Card>
 
         <Card size="small" className="qa-sources-pane" title="引用来源">
-          <div ref={sourcesPanel}><Sources citations={citations} active={active} /></div>
+          <div ref={sourcesPanel}><Sources citations={citations} active={active} returnToAnswer={index => returnToAnswer(index, running ? undefined : selectedMessage?.id)} /></div>
         </Card>
 
         <Card size="small" className="qa-history-pane" title="会话历史">

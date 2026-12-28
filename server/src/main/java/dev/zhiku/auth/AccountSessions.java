@@ -180,8 +180,17 @@ public class AccountSessions {
   /** 流式任务直接核对原登录会话，不能复用请求开始时的缓存，也不能取得新授予的角色。 */
   public boolean stillPermits(AccessScope scope, KnowledgeBaseAction action) {
     if (scope.sessionId() == null) return settings.devTokens() && RolePolicy.allows(scope.roles(), action);
-    return accounts.active(scope.userId(), scope.sessionId())
-        .filter(active -> active.enterpriseId().equals(scope.enterpriseId()))
+    return permits(scope, action, accounts.active(scope.userId(), scope.sessionId()));
+  }
+
+  /** 只在回答落库的短事务内使用。账号停用、角色变更和会话注销与提交互斥。 */
+  public boolean lockForCompletion(AccessScope scope, KnowledgeBaseAction action) {
+    if (scope.sessionId() == null) return stillPermits(scope, action);
+    return permits(scope, action, accounts.active(scope.userId(), scope.sessionId(), true));
+  }
+
+  private boolean permits(AccessScope scope, KnowledgeBaseAction action, Optional<AccountRepository.ActiveSession> session) {
+    return session.filter(active -> active.enterpriseId().equals(scope.enterpriseId()))
         .map(active -> RolePolicy.allows(scope.roles().stream().filter(active.roles()::contains).toList(), action))
         .orElse(false);
   }

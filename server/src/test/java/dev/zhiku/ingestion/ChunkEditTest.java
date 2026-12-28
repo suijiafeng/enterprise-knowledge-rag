@@ -48,13 +48,14 @@ class ChunkEditTest extends IntegrationTest {
     jdbc.update("INSERT INTO kb_grant (kb_id, user_id) VALUES (?, ?)", kb, operator);
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, ?, ?)", documentId, kb, "报销办法", operator);
     jdbc.update("""
-        INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at)
-        VALUES (?, ?, 'v1', now() - interval '1 day', ?, now(), now())
+        INSERT INTO content_version (id, document_id, version_label, effective_from, created_by)
+        VALUES (?, ?, 'v1', now() - interval '1 day', ?)
         """, versionId, documentId, operator);
     var req = multipart("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/content", kb, documentId, versionId)
         .file(new MockMultipartFile("file", "doc.md", "text/markdown", SOURCE.getBytes(StandardCharsets.UTF_8)));
     req.with(r -> { r.setMethod("PUT"); return r; });
     mvc.perform(as(req)).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", versionId);
     assertThat(worker.processNext()).isTrue();
   }
 
@@ -70,7 +71,7 @@ class ChunkEditTest extends IntegrationTest {
   }
 
   @Test
-  void splitAndDeleteUsingOnlyTheSourceText() throws Exception {
+  void splitButCannotOmitOriginalTerms() throws Exception {
     mvc.perform(as(get("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId)))
         .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].text").value(SOURCE));
@@ -88,7 +89,8 @@ class ChunkEditTest extends IntegrationTest {
         {"chunks":[{"text":"年假另有规定。","startOffset":9,"endOffset":16}]}
         """;
     mvc.perform(as(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, documentId, versionId))
-        .contentType("application/json").content(kept)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        .contentType("application/json").content(kept)).andExpect(status().isUnprocessableEntity());
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM chunk WHERE version_id = ?", Integer.class, versionId)).isEqualTo(2);
     var found = mvc.perform(as(post("/api/knowledge-bases/{kb}/retrieval-debug", kb)).contentType("application/json")
         .content("{\"query\":\"年假\",\"k\":1}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     assertThat(json.readTree(found).get("candidates").get(0).get("text").asText()).isEqualTo("年假另有规定。");

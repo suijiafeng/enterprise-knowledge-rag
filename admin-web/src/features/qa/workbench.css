@@ -27,12 +27,13 @@
 .qa-workbench .answer-foot { gap: 4px 12px; align-items: flex-start; }
 .qa-validation { color: var(--zk-muted, #667085); font-size: 12px; line-height: 1.6; }
 .qa-workbench .answer-foot .ant-tag { white-space: normal; margin: 0; }
-.qa-workbench .cite-mark { color: var(--zk-accent, #2f5bd3); padding: 0 2px; font-size: 12px; font-weight: 500; vertical-align: super; line-height: 1; }
+.qa-workbench .cite-mark { min-width: 24px; color: var(--zk-accent, #2f5bd3); padding: 0 2px; font-size: 12px; font-weight: 500; vertical-align: super; line-height: 1; }
 .qa-workbench .cite-mark.active { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; }
 .qa-workbench .source-card { margin-bottom: 8px; padding: 16px 0; scroll-margin: 16px; }
 .qa-workbench .source-card:first-child { padding-top: 0; }
-.qa-workbench .source-card.active, .qa-workbench .source-card:focus { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; box-shadow: inset 2px 0 0 var(--zk-accent, #2f5bd3); padding-inline: 12px; }
+.qa-workbench .source-card.active, .qa-workbench .source-card:focus-within { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; box-shadow: inset 2px 0 0 var(--zk-accent, #2f5bd3); padding-inline: 12px; }
 .qa-workbench .source-head { align-items: baseline; margin-bottom: 12px; gap: 8px; }
+.qa-workbench .source-head .ant-btn { margin-inline-start: auto; flex: none; padding-inline: 4px; font-size: 12px; }
 .qa-workbench .chunk-seq { color: var(--zk-accent, #2f5bd3); font-size: 12px; font-weight: 500; }
 .qa-workbench .source-title { color: var(--zk-ink, #20252c); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .qa-workbench .chunk-text { color: var(--zk-secondary, #596579); font-size: 13px; line-height: 1.75; }

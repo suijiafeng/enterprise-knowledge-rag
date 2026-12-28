@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -61,9 +62,10 @@ class DocumentDeletionTest extends IntegrationTest {
     jdbc.update("INSERT INTO knowledge_base (id, enterprise_id, name) VALUES (?, ?, ?)", kb, enterprise, "删除-" + kb);
     jdbc.update("INSERT INTO kb_grant (kb_id, user_id) VALUES (?, ?), (?, ?)", kb, operator, kb, employee);
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, '员工手册', ?)", doc, kb, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?, now(), now())", version, doc, operator);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by) "
+        + "VALUES (?, ?, 'v1', now() - interval '1 day', ?)", version, doc, operator);
     upload(version).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", version);
     assertThat(worker.processNext()).isTrue();
   }
 
@@ -144,6 +146,32 @@ class DocumentDeletionTest extends IntegrationTest {
         .andExpect(jsonPath("$.recentDocuments.length()").value(0));
     assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'DOCUMENT_DELETE' AND target = ?", Integer.class, "document:" + doc))
         .isEqualTo(1);
+  }
+
+  @Test
+  void anEmptyLegacyApprovalCannotReceiveNewContent() throws Exception {
+    var legacy = UUID.randomUUID();
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at) "
+        + "VALUES (?, ?, 'legacy', now(), ?, now())", legacy, doc, operator);
+    upload(legacy).andExpect(status().isConflict());
+    jdbc.update("UPDATE content_version SET published_at = now() WHERE id = ?", legacy);
+    upload(legacy).andExpect(status().isConflict());
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM content_blob WHERE version_id = ?", Integer.class, legacy)).isZero();
+  }
+
+  @Test
+  void chunksCannotReappearAfterConcurrentCleanupDuringEmbedding() throws Exception {
+    embeddings.beforeEmbed = () -> java.util.concurrent.CompletableFuture.runAsync(() -> {
+      assertThat(documents.markDeleted(doc, operator)).isOne();
+      assertThat(cleanup.processNext()).isTrue();
+    }).orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join();
+    mvc.perform(put("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/chunks", kb, doc, version)
+        .header(HttpHeaders.AUTHORIZATION, token(operator, Role.KB_OPERATOR))
+        .contentType("application/json").content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+            java.util.Map.of("chunks", java.util.List.of(new dev.zhiku.ingestion.ChunkEditService.Draft(LEAVE, 0, LEAVE.length()))))))
+        .andExpect(status().isConflict());
+    assertThat(cleanupStatus()).isEqualTo("done");
+    assertThat(count("SELECT count(*) FROM chunk WHERE version_id = ?")).isZero();
   }
 
   @Test

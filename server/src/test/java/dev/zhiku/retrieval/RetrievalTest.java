@@ -66,10 +66,11 @@ class RetrievalTest extends IntegrationTest {
     var doc = UUID.randomUUID();
     var version = UUID.randomUUID();
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, ?, ?)", doc, kbId, title, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, effective_until, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v', CAST(? AS timestamptz), CAST(? AS timestamptz), ?, CASE WHEN ? THEN now() END, CASE WHEN ? THEN now() END)",
-        version, doc, from, until, operator, publish, publish);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, effective_until, created_by) "
+        + "VALUES (?, ?, 'v', CAST(? AS timestamptz), CAST(? AS timestamptz), ?)",
+        version, doc, from, until, operator);
     upload(kbId, doc, version, text);
+    if (publish) jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", version);
     assertThat(worker.processNext()).isTrue();
     return version;
   }

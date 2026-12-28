@@ -154,10 +154,14 @@ public class AccountRepository {
   }
 
   public Optional<ActiveSession> active(UUID accountId, UUID sessionId) {
+    return active(accountId, sessionId, false);
+  }
+
+  Optional<ActiveSession> active(UUID accountId, UUID sessionId, boolean lock) {
     return jdbc.query("""
-        SELECT a.enterprise_id, a.roles FROM auth_session s JOIN app_account a ON a.id = s.account_id
+        SELECT a.enterprise_id, a.roles FROM app_account a JOIN auth_session s ON a.id = s.account_id
         WHERE s.id = ? AND a.id = ? AND NOT a.disabled AND s.revoked_at IS NULL AND s.expires_at > now()
-        """, (rs, i) -> new ActiveSession(sessionId, accountId, rs.getObject("enterprise_id", UUID.class), roles(rs.getArray("roles"))),
+        """ + (lock ? " FOR SHARE OF a, s" : ""), (rs, i) -> new ActiveSession(sessionId, accountId, rs.getObject("enterprise_id", UUID.class), roles(rs.getArray("roles"))),
         sessionId, accountId).stream().findFirst();
   }
 }

@@ -65,12 +65,13 @@ class ChatTest extends IntegrationTest {
     jdbc.update("INSERT INTO knowledge_base (id, enterprise_id, name) VALUES (?, ?, ?)", kb, enterprise, "问答-" + kb);
     jdbc.update("INSERT INTO kb_grant (kb_id, user_id) VALUES (?, ?), (?, ?)", kb, operator, kb, employee);
     jdbc.update("INSERT INTO document (id, kb_id, title, created_by) VALUES (?, ?, '员工手册', ?)", doc, kb, operator);
-    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by, approved_at, published_at) "
-        + "VALUES (?, ?, 'v3.2', now() - interval '1 day', ?, now(), now())", version, doc, operator);
+    jdbc.update("INSERT INTO content_version (id, document_id, version_label, effective_from, created_by) "
+        + "VALUES (?, ?, 'v3.2', now() - interval '1 day', ?)", version, doc, operator);
     var req = multipart("/api/knowledge-bases/{kb}/documents/{doc}/versions/{v}/content", kb, doc, version)
         .file(new MockMultipartFile("file", "handbook.md", "text/markdown", LEAVE.getBytes(StandardCharsets.UTF_8)));
     req.with(r -> { r.setMethod("PUT"); return r; });
     mvc.perform(req.header(HttpHeaders.AUTHORIZATION, bearer(TestJwt.token(enterprise, operator, Role.KB_OPERATOR)))).andExpect(status().isAccepted());
+    jdbc.update("UPDATE content_version SET approved_at = now(), published_at = now() WHERE id = ?", version);
     assertThat(worker.processNext()).isTrue();
   }
 
@@ -306,10 +307,54 @@ class ChatTest extends IntegrationTest {
     assertThat(messages()).isZero();
   }
 
-  private String boundToken() {
+  @Test
+  void revocationAtValidationLeavesOnlyOneFailedReceiptAndNoAnswer() {
+    var scope = new AccessScope(enterprise, employee, Set.of(kb), Set.of(Role.EMPLOYEE), newSession());
+    var request = UUID.randomUUID();
+    chat.accept(scope, request, kb, null, "年假有几天?");
+    var events = new ArrayList<String>();
+    chat.stream(scope, kb, "年假有几天?", null, request, new ChatSink() {
+      @Override public void send(String event, Object data) {
+        events.add(event);
+        if ("validated".equals(event)) {
+          assertThat(chat.request(scope, request).status()).isEqualTo("running");
+          accounts.revokeAll(employee);
+        }
+      }
+      @Override public boolean cancelled() { return false; }
+    }, "test-request");
+    assertThat(events).endsWith("validated", "error").doesNotContain("done");
+    assertThat(messages()).isZero();
+    assertThat(lastStatus()).isEqualTo("failed:ACCESS_REVOKED:true");
+    var receipt = chat.request(scope, request);
+    assertThat(receipt.status()).isEqualTo("failed");
+    assertThat(receipt.answer()).isNull();
+  }
+
+  @Test
+  void disconnectedValidationStillAllowsRecoveryAfterTheFinalCheck() {
+    var scope = new AccessScope(enterprise, employee, Set.of(kb), Set.of(Role.EMPLOYEE), newSession());
+    var request = UUID.randomUUID();
+    chat.accept(scope, request, kb, null, "年假有几天?");
+    chat.stream(scope, kb, "年假有几天?", null, request, new ChatSink() {
+      @Override public void send(String event, Object data) throws java.io.IOException {
+        if ("validated".equals(event)) throw new java.io.IOException("disconnected");
+      }
+      @Override public boolean cancelled() { return false; }
+    }, "test-request");
+    assertThat(chat.request(scope, request).status()).isEqualTo("complete");
+    assertThat(chat.request(scope, request).answer()).isNotBlank();
+  }
+
+  private UUID newSession() {
     var sid = UUID.randomUUID();
     accounts.upsert(employee, enterprise, "member-" + employee, "unused", Set.of(Role.EMPLOYEE));
     accounts.createSession(sid, employee, UUID.randomUUID().toString(), java.time.Instant.now().plusSeconds(600));
+    return sid;
+  }
+
+  private String boundToken() {
+    var sid = newSession();
     return bearer(TestJwt.token(enterprise, employee, b -> b.claim(AccountSessions.SESSION, sid.toString()), TestJwt.SECRET, Role.EMPLOYEE));
   }
 

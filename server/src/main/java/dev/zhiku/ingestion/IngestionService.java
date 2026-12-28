@@ -48,6 +48,7 @@ public class IngestionService {
     var accepted = UploadValidator.validate(file.getOriginalFilename(), bytes);
     // 上面的校验可能耗时较长；期间已提交的删除必须优先（清理之后不再写入内容）。
     if (!documents.lockLiveDocument(documentId)) throw ApiException.forbidden();
+    if (!repository.lockForWrite(documentId, versionId, true)) throw ApiException.conflict("Only draft versions accept uploads");
     if (repository.hasBlob(versionId)) throw ApiException.conflict("Version content already uploaded; create a new version");
     repository.insertBlob(versionId, accepted, bytes, scope.userId());
     var jobId = repository.enqueue(versionId);

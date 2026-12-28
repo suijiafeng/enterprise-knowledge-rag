@@ -38,21 +38,33 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
     setError(undefined);
     setChunks((rows) => rows?.flatMap((row) => row.key === chunk.key ? parts : [row]));
   };
-  const merge = (index: number) => setChunks((rows) => {
-    if (!rows || index >= rows.length - 1) return rows;
-    const next = [...rows];
+  const merge = (index: number) => {
+    if (!chunks || index >= chunks.length - 1) return;
+    setError(undefined);
+    const next = [...chunks];
     const [left, right] = [next[index]!, next[index + 1]!];
     next.splice(index, 2, mergeChunks(left, right));
-    return next;
-  });
-  const remove = (key: string) => setChunks((rows) => {
-    if (!rows || rows.length <= 1) {
+    setChunks(next);
+  };
+  const remove = (chunk: EditableChunk) => {
+    if (!chunks || chunks.length <= 1) {
       setError("至少保留一块");
-      return rows;
+      return;
+    }
+    const remaining = chunks.filter(row => row.key !== chunk.key);
+    const covered = new Uint8Array(chunk.text.length);
+    for (const row of remaining) {
+      const start = Math.max(0, row.startOffset - chunk.startOffset);
+      const end = Math.min(covered.length, row.endOffset - chunk.startOffset);
+      if (end > start) covered.fill(1, start, end);
+    }
+    if (covered.some((value, i) => !value && chunk.text.charAt(i).trim())) {
+      setError("删除后会遗漏原文，请合并切块或上传新版本。");
+      return;
     }
     setError(undefined);
-    return rows.filter((row) => row.key !== key);
-  });
+    setChunks(remaining);
+  };
   const save = async () => {
     if (!chunks || busy) return;
     setBusy(true);
@@ -70,7 +82,7 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
 
   return (
     <section className="chunk-editor" aria-label={title} aria-busy={busy}>
-      <Typography.Text type="secondary" className="chunk-sub">保存后更新检索。修改正文请上传新版本。</Typography.Text>
+      <Typography.Text type="secondary" className="chunk-sub">可拆分、合并或删除重复片段。修改正文请上传新版本。</Typography.Text>
       {error && <Alert type="error" showIcon title={error} className="modal-alert"
         action={!chunks ? <Button size="small" onClick={() => setRetry(value => value + 1)}>重试</Button> : undefined} />}
       {!chunks && !error && <EmptyState icon="doc" title="正在读取切块" description="只显示这个版本已经入库的切块。" />}
@@ -85,13 +97,13 @@ export function ChunkEditor({ client, kbId, documentId, versionId, title, onSave
           <Space wrap size={4} className="chunk-foot">
             <Button size="small" disabled={busy} onClick={() => split(chunk)}>拆分</Button>
             <Button size="small" disabled={busy || index === chunks.length - 1} onClick={() => merge(index)}>与下一块合并</Button>
-            <Button size="small" danger disabled={busy} onClick={() => remove(chunk.key)}>删除</Button>
+            <Button size="small" danger disabled={busy} onClick={() => remove(chunk)}>删除</Button>
           </Space>
         </div>
       ))}
       {chunks && chunks.length > 0 && (
         <div className="sticky-foot">
-          <Button type="primary" loading={busy} onClick={() => void save()}>保存并重新向量化</Button>
+          <Button type="primary" loading={busy} onClick={() => void save()}>保存并更新检索</Button>
         </div>
       )}
     </section>

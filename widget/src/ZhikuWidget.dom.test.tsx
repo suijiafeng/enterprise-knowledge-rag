@@ -17,6 +17,7 @@ function pendingStream(signal: AbortSignal | null | undefined) {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -205,6 +206,50 @@ describe("widget scrolling", () => {
 });
 
 describe("widget context switch", () => {
+  it("polls a running receipt with GET until complete and then stops", async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem("zhiku.widget.pending", JSON.stringify({ requestId: "running", kbId: "kb-a", question: "先前的问题" }));
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ status: "running" }))
+      .mockResolvedValueOnce(Response.json({ status: "complete", answer: "恢复完成", conversationId: "recovered" }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(screen.getByText("恢复完成")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe("/api/chat/requests/running");
+      expect(init.method).toBe("GET");
+    }
+    expect(sessionStorage.getItem("zhiku.widget.pending")).toBeNull();
+  });
+
+  it("keeps new questions available and lets a failed lookup retry without another POST", async () => {
+    sessionStorage.setItem("zhiku.widget.pending", JSON.stringify({ requestId: "r1", kbId: "kb-a", question: "先前的问题" }));
+    const fetchMock = vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(Response.json({ status: "complete", answer: "上次的回答" }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen greeting="开始提问" />);
+    const retry = await screen.findByRole("button", { name: "重新查询上次回答" });
+    expect(screen.queryByText("开始提问")).toBeNull();
+    expect(screen.getByLabelText("问题").hasAttribute("disabled")).toBe(false);
+    fireEvent.click(retry);
+    await screen.findByText("上次的回答");
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET"]);
+  });
+
+  it("cancels scheduled recovery on unmount", async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem("zhiku.widget.pending", JSON.stringify({ requestId: "running", kbId: "kb-a", question: "先前的问题" }));
+    const fetchMock = vi.fn(async () => Response.json({ status: "running" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(<ZhikuWidget endpoint="/api/chat" knowledgeBaseId="kb-a" defaultOpen />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.getByText(/上次回答仍在生成/)).toBeTruthy();
+    unmount();
+    await vi.advanceTimersByTimeAsync(200000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores a delayed recovery when the user already asked a new question in the same knowledge base", async () => {
     const storageKey = "zhiku.widget.pending";
     sessionStorage.setItem(storageKey, JSON.stringify({ requestId: "old", kbId: "kb-a", question: "先前的问题" }));

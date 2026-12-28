@@ -19,6 +19,9 @@ export interface ZhikuWidgetProps {
   defaultOpen?: boolean;
 }
 
+// 只查询原请求，覆盖服务端默认 150 秒的生成时限。
+const RESTORE_INTERVAL = 2000;
+const MAX_RECHECKS = 75;
 const DEFAULT_THEME = "#2f5bd3";
 const MOBILE_QUERY = "(max-width: 480px)";
 const REASONS: { key: FeedbackReason; label: string }[] = [
@@ -136,6 +139,8 @@ export function ZhikuWidget({
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [expanded, setExpanded] = useState<{ turn: number; n: number }>();
+  const [recovery, setRecovery] = useState<"waiting" | "retry">();
+  const [lookupAttempt, setLookupAttempt] = useState(0);
   const conversation = useRef<string | undefined>(undefined);
   const controller = useRef<AbortController | null>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -157,33 +162,55 @@ export function ZhikuWidget({
     setExpanded(undefined);
     const pending = loadPending(knowledgeBaseId);
     const key = context.current;
-    const restoreToken = tokenGetter.current;
+    setRecovery(undefined);
     if (pending) {
       const restore = new AbortController();
       controller.current = restore;
-      void lookupChatRequest({
-        endpoint,
-        requestId: pending.requestId,
-        signal: restore.signal,
-        ...(restoreToken ? { getAccessToken: () => restoreToken() } : {}),
-      }).then((view) => {
-        if (restore.signal.aborted || key !== context.current || loadPending(knowledgeBaseId)?.requestId !== pending.requestId) return;
-        if (!view || view.hidden || recoveryAction(view.status) !== "show" || !view.answer) return;
-        clearPending();
-        if (view.conversationId) conversation.current = view.conversationId;
-        setTurns([{
-          id: 1,
-          question: view.question || pending.question,
-          state: "complete",
-          text: view.answer ?? "",
-          citations: [],
-          recovered: true,
-          ...(view.messageId ? { messageId: view.messageId } : {}),
-        }]);
-      }).catch(() => undefined);
+      let timer: ReturnType<typeof setTimeout>;
+      let attempts = 0;
+      const current = () => !restore.signal.aborted && key === context.current &&
+        loadPending(knowledgeBaseId)?.requestId === pending.requestId;
+      const lookup = async () => {
+        if (!current()) return;
+        try {
+          const view = await lookupChatRequest({
+            endpoint,
+            requestId: pending.requestId,
+            signal: restore.signal,
+            getAccessToken: async () => tokenGetter.current?.(),
+          });
+          if (!current()) return;
+          if (view && !view.hidden && recoveryAction(view.status) === "wait") {
+            if (view.status === "interrupted" || attempts++ >= MAX_RECHECKS) {
+              setRecovery("retry");
+              return;
+            }
+            setRecovery("waiting");
+            timer = setTimeout(lookup, RESTORE_INTERVAL);
+            return;
+          }
+          setRecovery(undefined);
+          clearPending();
+          if (!view || view.hidden || recoveryAction(view.status) !== "show" || !view.answer) return;
+          if (view.conversationId) conversation.current = view.conversationId;
+          setTurns([{
+            id: 1,
+            question: view.question || pending.question,
+            state: "complete",
+            text: view.answer,
+            citations: [],
+            recovered: true,
+            ...(view.messageId ? { messageId: view.messageId } : {}),
+          }]);
+        } catch {
+          if (current()) setRecovery("retry");
+        }
+      };
+      restore.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+      void lookup();
     }
     return () => controller.current?.abort();
-  }, [endpoint, knowledgeBaseId]);
+  }, [endpoint, knowledgeBaseId, lookupAttempt]);
   useEffect(() => {
     if (followBottom.current) body.current?.scrollTo?.({ top: body.current.scrollHeight });
   }, [turns]);
@@ -200,6 +227,7 @@ export function ZhikuWidget({
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
+    setRecovery(undefined);
     followBottom.current = true;
     setQuestion("");
     setTurns((all) => [...all, { id, question: q, state: "running", text: "", citations: [] }]);
@@ -271,8 +299,15 @@ export function ZhikuWidget({
             const el = e.currentTarget;
             followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
           }}>
-            {turns.length === 0 && <p className="zhiku-intro">{greeting}</p>}
-            {turns.length === 0 && quickQuestions.length > 0 && (
+            {recovery === "waiting" && <div role="status">上次回答仍在生成。可以等候，也可以直接提新问题。</div>}
+            {recovery === "retry" && (
+              <div className="zhiku-quick">
+                <span role="status">暂时查不到上次回答。</span>
+                <button type="button" className="zhiku-chip" onClick={() => setLookupAttempt(n => n + 1)}>重新查询上次回答</button>
+              </div>
+            )}
+            {!recovery && turns.length === 0 && <p className="zhiku-intro">{greeting}</p>}
+            {!recovery && turns.length === 0 && quickQuestions.length > 0 && (
               <div className="zhiku-quick">
                 {quickQuestions.map((q) => <button key={q} type="button" className="zhiku-chip" onClick={() => void ask(q)}>{q}</button>)}
               </div>

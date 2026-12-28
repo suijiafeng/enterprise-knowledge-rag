@@ -21,6 +21,14 @@ describe("documents page", () => {
     expect(screen.queryByText(/解析完成后即可问答/)).toBeNull();
   });
 
+  it("does not offer another upload for a published version while its index is pending", async () => {
+    const client = clientWith([{ ...doc, versions: [{ ...doc.versions[0]!, indexStatus: "pending" }] }]);
+    render(<LiveDocuments client={client} kbId="kb" status={undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展开行|Expand row/ }));
+    await screen.findByRole("button", named("撤回"));
+    expect(screen.queryByRole("button", named("上传内容"))).toBeNull();
+  });
+
   it("withdraws a version only after an explicit confirmation", async () => {
     const client = clientWith([doc]);
     render(<LiveDocuments client={client} kbId="kb" status={undefined} />);

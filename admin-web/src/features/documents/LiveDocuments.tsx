@@ -129,7 +129,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
       key: "actions",
       render: (_: unknown, v: VersionInfo) => (
         <Space wrap size={4}>
-          {v.indexStatus === "pending" && (
+          {v.indexStatus === "pending" && !v.approved && !v.published && !v.withdrawn && (
             <Upload accept={ACCEPT} showUploadList={false} beforeUpload={(file) => {
               void act(() => client.upload(kbId, doc.id, v.id, file), "已上传，正在建立索引", true);
               return false;
@@ -184,7 +184,7 @@ export function LiveDocuments({ client, kbId, status }: { client: ApiClient; kbI
         closable={{ placement: "end" }} onClose={() => setEditing(undefined)} destroyOnHidden>
         {editing && (
           <ChunkEditor client={client} kbId={kbId} documentId={editing.doc} versionId={editing.version} title={editing.title}
-            onSaved={() => { notice.success("切块已保存并重新向量化"); void load(); }} />
+            onSaved={() => { notice.success("切块已保存，检索已更新"); void load(); }} />
         )}
       </Drawer>
       <Card className="doc-table">

@@ -19,7 +19,7 @@ describe("chunk editor recovery and pending state", () => {
     fireEvent.click(screen.getByRole("button", named("拆分")));
     const splitInput = await screen.findByLabelText("切块 1") as HTMLTextAreaElement;
     expect(splitInput.value).toBe("虚构文档");
-    fireEvent.click(screen.getByRole("button", { name: "保存并重新向量化" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存并更新检索" }));
     await waitFor(() => expect(client.saveChunks).toHaveBeenCalledTimes(1));
     expect(splitInput.disabled).toBe(true);
     for (const name of ["拆分", "删除"]) {
@@ -27,6 +27,16 @@ describe("chunk editor recovery and pending state", () => {
     }
     await act(async () => resolve(chunks));
     expect((screen.getByLabelText("切块 1") as HTMLTextAreaElement).disabled).toBe(false);
+  });
+
+  it("rejects deleting the only copy of a source passage before saving", async () => {
+    const client = { chunks: vi.fn(async () => chunks), saveChunks: vi.fn() } as unknown as ApiClient;
+    render(<ChunkEditor {...props} client={client} />);
+    fireEvent.click(await screen.findByRole("button", named("拆分")));
+    fireEvent.click(screen.getAllByRole("button", named("删除"))[0]!);
+    expect(await screen.findByText(/删除后会遗漏原文/)).toBeTruthy();
+    expect(screen.getByLabelText("切块 2")).toBeTruthy();
+    expect(client.saveChunks).not.toHaveBeenCalled();
   });
 
   it("retries a failed read inside the drawer without closing it", async () => {

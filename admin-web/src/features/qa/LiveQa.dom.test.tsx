@@ -259,7 +259,7 @@ describe("refusals and cited sources", () => {
     fireEvent.click(await screen.findByText(/依据第二条/));
     expect(await screen.findByText("被引用的资料")).toBeTruthy();
     expect(screen.queryByText("未引用的资料")).toBeNull();
-    expect(screen.getByText("#2")).toBeTruthy();
+    expect(document.querySelector('[data-qa-citation="2"] .chunk-seq')?.textContent).toBe("[2]");
     expect(screen.getByText(/原文匹配 1\/1 句/)).toBeTruthy();
   });
 });
@@ -286,4 +286,7 @@ it("跳到被点击的回答的来源，而不是当前选中的同号引用", a
   const citation = document.querySelector("[data-qa-citation='1']");
   expect(citation?.textContent).toContain("旧回答来源");
   expect(document.activeElement).toBe(citation);
+  expect(citation?.textContent).toContain("[1]");
+  fireEvent.click(screen.getByRole("button", { name: "返回回答" }));
+  expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "来源 1" })[0]);
 });

@@ -62,17 +62,32 @@ public class ChunkEditService {
     } catch (DocumentText.UnreadableException e) {
       throw ApiException.unprocessable("Source file could not be read");
     }
-    var chunks = new ArrayList<Chunk>();
-    for (int i = 0; i < drafts.size(); i++) chunks.add(sourceChunk(i, drafts.get(i), source));
+    var chunks = sourceChunks(drafts, source);
     var provider = embeddings.getIfAvailable();
     if (provider == null) throw ApiException.unavailable("Embedding model is not configured");
     var title = repository.documentTitle(versionId);
     var vectors = provider.embed(chunks.stream().map(c -> ChunkContext.embedText(title, c.path(), c.text())).toList());
     int dimension = EmbeddingVectors.validate(vectors, chunks.size());
+    if (!repository.lockForWrite(documentId, versionId, false)) throw ApiException.conflict("Source is no longer editable");
     var ids = repository.replaceChunks(versionId, chunks, title);
     repository.insertEmbeddings(ids, vectors, provider.model(), dimension);
     audit.record(scope, "CHUNK_EDIT", "version:" + versionId, "OK", Map.of("chunks", chunks.size()));
     return views(versionId);
+  }
+
+  /** 允许切块重叠和段落间空白，但不能通过删块移除原文中的限定条款。 */
+  static List<Chunk> sourceChunks(List<Draft> drafts, String source) {
+    var chunks = new ArrayList<Chunk>();
+    var covered = new java.util.BitSet(source.length());
+    for (var draft : drafts) {
+      var chunk = sourceChunk(chunks.size(), draft, source);
+      covered.set(chunk.start(), chunk.end());
+      chunks.add(chunk);
+    }
+    for (int i = covered.nextClearBit(0); i < source.length(); i = covered.nextClearBit(i + 1)) {
+      if (!Character.isWhitespace(source.charAt(i))) throw ApiException.unprocessable("Chunks must cover the whole source");
+    }
+    return chunks;
   }
 
   /** 所有版本只索引原文，避免在审核前写入改编文字、审核后继续使用。合并段落时允许空白差异。 */
