@@ -5,43 +5,17 @@ import { type ApiClient, type Conversation, type HistoryMessage } from "../../ap
 import { clearPending, loadPending, recoveryAction } from "../../api/chatRecovery";
 import { streamAnswer } from "../../api/chatStream";
 import { AnswerText } from "./AnswerText";
+import { CitationExcerpt } from "./CitationExcerpt";
 import { useCitationJump } from "./useCitationJump";
 import { FeedbackBar } from "./FeedbackBar";
 import { OutcomeNote } from "./outcome";
 import { EmptyState, ErrorState, LoadingList } from "../../components/StateViews";
-import { chatReducer, citedSources, createRequestGate, initialChatState, visibleCitations, type Citation } from "./chatState";
+import { chatReducer, citedSources, createRequestGate, initialChatState, visibleCitations } from "./chatState";
 import { NoEvidenceAnswer, SupportTag } from "./NoEvidenceAnswer";
 import "./workbench.css";
 
 const VALIDATED_NOTE = "来源信息检查通过，请核对内容";
 const HISTORY_PAGE = 2;
-
-function Sources({ citations, active, returnToAnswer }: {
-  citations: Citation[];
-  active: number | undefined;
-  returnToAnswer: (index: number) => (() => void) | undefined;
-}) {
-  if (citations.length === 0) return <Typography.Text type="secondary">选择回答查看来源</Typography.Text>;
-  const cited = citedSources(citations);
-  if (cited.length === 0) return <Typography.Text type="secondary">此回答无引用来源</Typography.Text>;
-  return (
-    <>
-      {cited.map((c) => {
-        const back = returnToAnswer(c.index);
-        return (
-          <div key={`${c.versionId}-${c.index}`} data-qa-citation={c.index} tabIndex={-1} className={active === c.index ? "source-card active" : "source-card"}>
-            <div className="source-head">
-              <span className="chunk-seq">[{c.index}]</span>
-              <span className="source-title" title={c.title}>{c.title}</span>
-              {back && <Button type="link" size="small" onClick={back}>返回回答</Button>}
-            </div>
-            <div className="chunk-text">{c.excerpt}</div>
-          </div>
-        );
-      })}
-    </>
-  );
-}
 
 /** 基于 POST /api/chat 的真实问答。除非流到达 validated + done，否则丢弃未完成的草稿。 */
 export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId: string; modelEnabled: boolean }) {
@@ -257,6 +231,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const selectedMessage = history.find((m) => m.id === selected);
   const visible = selectedMessage?.status === "complete" && !selectedMessage.hidden ? selectedMessage : undefined;
   const citations = visibleCitations(running, stream.citations, visible);
+  const cited = citedSources(citations);
   const active = !running && highlight?.messageId === visible?.id ? highlight?.index : undefined;
 
   return (
@@ -355,8 +330,16 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
           </div>
         </Card>
 
-        <Card size="small" className="qa-sources-pane" title="引用来源">
-          <div ref={sourcesPanel}><Sources citations={citations} active={active} returnToAnswer={index => returnToAnswer(index, visible?.id)} /></div>
+        <Card size="small" className="qa-sources-pane" title={cited.length ? `原文摘录（${cited.length}）` : "原文摘录"}>
+          <div ref={sourcesPanel}>
+            {cited.length === 0 && (
+              <Typography.Text type="secondary">{citations.length || visible ? "此回答无引用来源" : "选择回答查看来源"}</Typography.Text>
+            )}
+            {cited.map((c) => (
+              <CitationExcerpt key={`${c.versionId}-${c.index}`} citation={c}
+                active={active === c.index} back={returnToAnswer(c.index, visible?.id)} />
+            ))}
+          </div>
         </Card>
 
         <Card size="small" className="qa-history-pane" title="会话历史">

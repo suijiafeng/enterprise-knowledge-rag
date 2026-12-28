@@ -18,24 +18,27 @@
 .qa-workbench .session.active { background: var(--zk-accent-soft, #eef2fb); border-color: #dbe3f6; color: var(--zk-accent, #2f5bd3); }
 .qa-workbench .session:hover { background: #f0f2f5; }
 .qa-workbench .session-time { color: var(--zk-muted, #667085); font-size: 11px; }
-.qa-workbench .bubble-user { margin: 0 0 24px; width: 100%; max-width: 100%; padding: 12px 16px; border-radius: 8px; background: var(--zk-accent-soft, #eef2fb); color: var(--zk-ink, #20252c); font-size: 15px; font-weight: 500; line-height: 1.7; }
+.qa-workbench .bubble-user { margin: 0 0 16px; width: 100%; max-width: 100%; padding: 0 0 16px; border-radius: 0; border-bottom: 1px solid var(--zk-line, #e2e5e9); background: transparent; color: var(--zk-ink, #20252c); font-size: 18px; font-weight: 600; line-height: 1.6; }
 .qa-workbench .answer-card { gap: 16px; padding: 0 0 24px; border: 0; }
 .qa-workbench .answer-card.selected { background: transparent; }
-.qa-workbench .answer-card.selected .cite-mark { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; }
-.qa-workbench .answer-name { color: var(--zk-ink, #20252c); font-size: 13px; font-weight: 500; }
-.qa-workbench .answer-text { color: var(--zk-ink, #20252c); font-size: 15px; line-height: 1.85; white-space: pre-wrap; }
+.qa-workbench .answer-card.selected .cite-mark:not(.active) { background: var(--zk-accent-soft, #eef2fb); }
+.qa-workbench .answer-name { color: var(--zk-secondary, #596579); font-size: 13px; font-weight: 500; }
+.qa-workbench .answer-text { max-width: 40em; color: var(--zk-ink, #20252c); font-size: 16px; line-height: 1.9; white-space: pre-wrap; }
 .qa-workbench .answer-foot { gap: 4px 12px; align-items: flex-start; }
 .qa-validation { color: var(--zk-muted, #667085); font-size: 12px; line-height: 1.6; }
 .qa-workbench .answer-foot .ant-tag { white-space: normal; margin: 0; }
-.qa-workbench .cite-mark { min-width: 24px; color: var(--zk-accent, #2f5bd3); padding: 0 2px; font-size: 12px; font-weight: 500; vertical-align: super; line-height: 1; }
-.qa-workbench .cite-mark.active { text-decoration-thickness: 2px; }
+.qa-workbench .cite-mark { min-width: 26px; min-height: 26px; border-radius: 4px; color: var(--zk-accent, #2f5bd3); padding: 0 2px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 0.2em; line-height: 1; }
+.qa-workbench .cite-mark.active { text-decoration: none; background: var(--zk-accent, #2f5bd3); color: #fff; }
 .qa-workbench .source-card { margin: 0 -8px 8px; padding: 12px 8px; scroll-margin: 16px; }
 .qa-workbench .source-card.active, .qa-workbench .source-card:focus-within { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; box-shadow: none; }
 .qa-workbench .source-head { align-items: baseline; margin-bottom: 12px; gap: 8px; }
-.qa-workbench .source-head .ant-btn { margin-inline-start: auto; flex: none; padding-inline: 4px; font-size: 12px; }
+.qa-workbench .source-actions { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.qa-workbench .source-actions .source-detail { margin: 0; }
+.qa-workbench .source-actions .ant-btn { margin-inline-start: auto; flex: none; padding-inline: 4px; min-height: 32px; font-size: 13px; }
 .qa-workbench .chunk-seq { color: var(--zk-accent, #2f5bd3); font-size: 12px; font-weight: 500; }
 .qa-workbench .source-title { color: var(--zk-ink, #20252c); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .qa-workbench .chunk-text { color: var(--zk-secondary, #596579); font-size: 13px; line-height: 1.75; }
+.qa-workbench blockquote.chunk-text { margin: 0; white-space: pre-wrap; color: var(--zk-ink, #20252c); font: 14px/1.85 "Songti SC", "Noto Serif CJK SC", serif; }
 .source-detail { margin-top: 12px; color: var(--zk-muted, #667085); font-size: 12px; }
 .source-detail summary { cursor: pointer; padding-block: 6px; }
 .source-detail[open] summary { margin-bottom: 8px; }

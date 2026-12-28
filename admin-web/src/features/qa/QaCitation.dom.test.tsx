@@ -15,6 +15,15 @@ it("按回答中的编号定位原文，其他检索结果单独收起", () => {
   expect(document.activeElement?.textContent).toContain("#002");
 });
 
+it("在原文摘录中按 Esc 返回回答里的对应引用", () => {
+  render(<QaWorkbench data={qaFixture} />);
+  const origin = screen.getByRole("button", { name: "来源 2" });
+  fireEvent.click(origin);
+  expect(screen.getByText(qaFixture.sample.citations[1]!.excerpt).tagName).toBe("BLOCKQUOTE");
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(document.activeElement).toBe(origin);
+});
+
 it("切到没有问答的会话时清空上一条的引用与回放", () => {
   render(<QaWorkbench data={qaFixture} />);
   fireEvent.click(screen.getByRole("button", { name: "离线回放" }));

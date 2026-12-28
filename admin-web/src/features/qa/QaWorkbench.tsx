@@ -1,6 +1,7 @@
 import { Alert, Button, Card, Typography } from "antd";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { AnswerText } from "./AnswerText";
+import { CitationExcerpt } from "./CitationExcerpt";
 import { useCitationJump } from "./useCitationJump";
 import { chatReducer, citedSources, initialChatState, type Citation } from "./chatState";
 import type { QaData, Source } from "./fixtures";
@@ -90,7 +91,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
               <div className="bubble-user">{data.sample.question}</div>
               <div className="answer-card">
                 <div className="answer-head">
-                  <div className="answer-name">知库助手</div>
+                  <div className="answer-name">参考回答</div>
                 </div>
                 <AnswerText text={data.sample.answer} citations={data.sample.citations} activeIndex={active} onCite={setActive} onOpenCitation={revealCitation} />
                 <div className="answer-foot">
@@ -131,24 +132,16 @@ export function QaWorkbench({ data }: { data: QaData }) {
         </Card>
 
         {sourcesOpen && (
-          <Card size="small" className="qa-sources-pane" title="检索来源" extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
+          <Card size="small" className="qa-sources-pane" title={isSample ? `原文摘录（${cited.length}）` : "原文摘录"} extra={<Button type="text" size="small" aria-label="收起检索来源" onClick={() => setSourcesOpen(false)}>›</Button>}>
             <div ref={sourcesPanel}>
               {!isSample ? <Typography.Text type="secondary">暂无引用来源</Typography.Text> : (
                 <>
                   {cited.map((c) => {
                     const source = data.sources.find((s) => sameExcerpt(c, s));
-                    const back = returnToAnswer(c.index);
                     return (
-                      <div key={c.index} data-qa-citation={c.index} tabIndex={-1}
-                        className={active === c.index ? "source-card active" : "source-card"}>
-                        <div className="source-head">
-                          <span className="chunk-seq">[{c.index}]</span>
-                          <span className="source-title">{c.title}</span>
-                          {back && <Button type="link" size="small" onClick={back}>返回回答</Button>}
-                        </div>
-                        <div className="chunk-text">{c.excerpt}</div>
+                      <CitationExcerpt key={c.index} citation={c} active={active === c.index} back={returnToAnswer(c.index)}>
                         {source && <SearchDetails source={source} />}
-                      </div>
+                      </CitationExcerpt>
                     );
                   })}
                   {extra.length > 0 && (
