@@ -15,6 +15,20 @@ it("按回答中的编号定位原文，其他检索结果单独收起", () => {
   expect(document.activeElement?.textContent).toContain("#002");
 });
 
+it("悬停另一条引用时只高亮一条，仍能返回原编号", () => {
+  render(<QaWorkbench data={qaFixture} />);
+  const first = screen.getByRole("button", { name: "来源 1" });
+  const second = screen.getByRole("button", { name: "来源 2" });
+  fireEvent.click(first);
+  fireEvent.mouseEnter(second);
+  expect(document.querySelectorAll(".source-card.active")).toHaveLength(1);
+  expect(document.querySelector(".source-card.active")?.getAttribute("data-qa-citation")).toBe("2");
+  fireEvent.mouseLeave(second);
+  expect(document.querySelector(".source-card.active")?.getAttribute("data-qa-citation")).toBe("1");
+  fireEvent.click(screen.getByRole("button", { name: "返回回答" }));
+  expect(document.activeElement).toBe(first);
+});
+
 it("在原文摘录中按 Esc 返回回答里的对应引用", () => {
   render(<QaWorkbench data={qaFixture} />);
   const origin = screen.getByRole("button", { name: "来源 2" });

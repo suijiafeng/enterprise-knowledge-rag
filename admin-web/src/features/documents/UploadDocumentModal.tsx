@@ -1,6 +1,6 @@
 import { Alert, Checkbox, DatePicker, Form, Input, Modal, Select, Upload } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, type ApiClient, type DocumentInfo } from "../../api/client";
 
 const NEW = "__new__";
@@ -41,39 +41,69 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
   const [form] = Form.useForm<UploadValues>();
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string>();
+  const progress = useRef<{
+    key: string;
+    docId: string;
+    version?: { key: string; id: string; uploaded?: File };
+  }>(undefined);
   const target = Form.useWatch("target", form);
   const selectable = docs.filter((d) => !d.deletion);
 
   const preset = selectable.find((d) => d.id === presetDocId);
   useEffect(() => {
     if (!open) return;
+    progress.current = undefined;
     setFile(undefined);
     setError(undefined);
     form.resetFields();
     form.setFieldsValue({ target: preset?.id ?? NEW, title: "", versionLabel: nextVersionLabel(preset), effectiveFrom: dayjs(), effectiveUntil: null, publish: true });
-  }, [form, open, presetDocId]);
+  }, [form, open, presetDocId, kbId]);
 
   const submit = async () => {
-    const values = await form.validateFields();
+    if (submitting.current) return;
     if (!file) {
       setError("请选择要上传的文件");
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setError(undefined);
     let step = "新建文档";
     try {
+      const values = await form.validateFields().catch(() => undefined);
+      if (!values) return;
       const existing = selectable.find((d) => d.id === values.target);
+      if (values.target !== NEW && !existing) {
+        setError("所选文档已不可用，请重新选择");
+        return;
+      }
       const title = existing?.title ?? (values.title?.trim() || titleFromFile(file.name));
-      const docId = existing?.id ?? (await client.createDocument(kbId, title)).id;
+      const key = JSON.stringify([kbId, values.target, title]);
+      if (progress.current?.key !== key) {
+        progress.current = { key, docId: existing?.id ?? (await client.createDocument(kbId, title)).id };
+      }
+      const doc = progress.current;
+      const { docId } = doc;
       step = "新建版本";
       const from = values.effectiveFrom.format("YYYY-MM-DD");
       const until = values.effectiveUntil ? values.effectiveUntil.format("YYYY-MM-DD") : undefined;
-      const version = await client.createVersion(kbId, docId, until ? { versionLabel: values.versionLabel.trim(), effectiveFrom: from, effectiveUntil: until }
-        : { versionLabel: values.versionLabel.trim(), effectiveFrom: from });
+      const params = { versionLabel: values.versionLabel.trim(), effectiveFrom: from, ...(until ? { effectiveUntil: until } : {}) };
+      const versionKey = JSON.stringify(params);
+      if (doc.version?.key !== versionKey) {
+        const { id } = await client.createVersion(kbId, docId, params);
+        doc.version = { key: versionKey, id };
+      }
+      const version = doc.version;
       step = "上传内容";
-      await client.upload(kbId, docId, version.id, file);
+      if (!version.uploaded) {
+        await client.upload(kbId, docId, version.id, file);
+        version.uploaded = file;
+      } else if (version.uploaded !== file) {
+        setError("该版本已有文件，请更换版本号再上传新文件");
+        return;
+      }
       const publish = !requireApproval && values.publish !== false;
       if (publish) {
         step = "发布";
@@ -83,6 +113,7 @@ export function UploadDocumentModal({ open, client, kbId, docs, presetDocId, req
     } catch (e) {
       setError(`${step}失败：${failure(e)}`);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };

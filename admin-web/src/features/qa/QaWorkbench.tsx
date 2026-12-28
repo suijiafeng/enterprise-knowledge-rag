@@ -139,7 +139,7 @@ export function QaWorkbench({ data }: { data: QaData }) {
                   {cited.map((c) => {
                     const source = data.sources.find((s) => sameExcerpt(c, s));
                     return (
-                      <CitationExcerpt key={c.index} citation={c} active={active === c.index} back={returnToAnswer(c.index)}>
+                      <CitationExcerpt key={c.index} citation={c} activeIndex={active} back={returnToAnswer(c.index)}>
                         {source && <SearchDetails source={source} />}
                       </CitationExcerpt>
                     );

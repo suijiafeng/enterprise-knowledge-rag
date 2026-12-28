@@ -44,7 +44,7 @@ export interface ChatState {
   lastSeq: number;
 }
 
-export type ChatAction = { type: "start"; question: string } | { type: "event"; event: ChatEvent } | { type: "cancel" } | { type: "reset" };
+export type ChatAction = { type: "start"; question: string } | { type: "event"; event: ChatEvent } | { type: "cancel" } | { type: "reset" } | { type: "historyLoaded" };
 
 export const initialChatState: ChatState = { status: "idle", question: "", text: "", citations: [], error: undefined, lastSeq: 0 };
 
@@ -58,6 +58,9 @@ const protocolError = (message: string) => ({ code: "PROTOCOL", message });
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   if (action.type === "reset") return initialChatState;
+  if (action.type === "historyLoaded") {
+    return state.status === "complete" || state.error?.code === "ANSWER_SAVED" ? initialChatState : state;
+  }
   if (action.type === "start") {
     if (state.status === "streaming" || state.status === "validated") return state;
     return { ...initialChatState, status: "streaming", question: action.question };

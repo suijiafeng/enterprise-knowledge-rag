@@ -2,15 +2,16 @@ import { Button } from "antd";
 import type { ReactNode } from "react";
 import type { Citation } from "./chatState";
 
-export function CitationExcerpt({ citation, active, back, children }: {
+export function CitationExcerpt({ citation, activeIndex, back, children }: {
   citation: Citation & { index: number };
-  active: boolean;
+  activeIndex: number | undefined;
   back: (() => void) | undefined;
   children?: ReactNode;
 }) {
+  const active = activeIndex === undefined ? !!back : activeIndex === citation.index;
   return (
     <div data-qa-citation={citation.index} tabIndex={-1}
-      className={active || back ? "source-card active" : "source-card"}
+      className={active ? "source-card active" : "source-card"}
       onKeyDown={(event) => {
         if (event.key === "Escape" && back) back();
       }}>

@@ -30,7 +30,7 @@
 .qa-workbench .cite-mark { min-width: 26px; min-height: 26px; border-radius: 4px; color: var(--zk-accent, #2f5bd3); padding: 0 2px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 0.2em; line-height: 1; }
 .qa-workbench .cite-mark.active { text-decoration: none; background: var(--zk-accent, #2f5bd3); color: #fff; }
 .qa-workbench .source-card { margin: 0 -8px 8px; padding: 12px 8px; scroll-margin: 16px; }
-.qa-workbench .source-card.active, .qa-workbench .source-card:focus-within { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; box-shadow: none; }
+.qa-workbench .source-card.active { background: var(--zk-accent-soft, #eef2fb); border-radius: 4px; box-shadow: none; }
 .qa-workbench .source-head { align-items: baseline; margin-bottom: 12px; gap: 8px; }
 .qa-workbench .source-actions { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
 .qa-workbench .source-actions .source-detail { margin: 0; }

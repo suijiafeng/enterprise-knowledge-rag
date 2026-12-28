@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Input, Tag, Typography } from "antd";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useNotice } from "../../notice";
-import { type ApiClient, type Conversation, type HistoryMessage } from "../../api/client";
+import { ApiError, type ApiClient, type Conversation, type HistoryMessage } from "../../api/client";
 import { clearPending, loadPending, recoveryAction } from "../../api/chatRecovery";
 import { streamAnswer } from "../../api/chatStream";
 import { AnswerText } from "./AnswerText";
@@ -23,10 +23,11 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   const [conversationId, setConversationId] = useState<string>();
   const [history, setHistory] = useState<HistoryMessage[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [question, setQuestion] = useState("");
   const { panel: sourcesPanel, jumpToCitation, returnToAnswer } = useCitationJump();
-  const [highlight, setHighlight] = useState<{ messageId: string; index: number }>();
+  const [highlight, setHighlight] = useState<{ messageId?: string; index: number }>();
   const notice = useNotice();
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const showEarlier = useRef(false);
@@ -46,6 +47,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
     historyLoads.current.invalidate();
     session.current++;
     setOlderCursor(null);
+    setHistoryFailed(false);
     setSelected(undefined);
     setHighlight(undefined);
     followBottom.current = true;
@@ -84,8 +86,19 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         setOlderCursor(null);
         setSelected(messages.at(-1)?.id);
       }
-    } catch {
-      if (historyLoads.current.isCurrent(g)) notice.error("无法读取该会话");
+      if (!before) {
+        setHistoryFailed(false);
+        dispatch({ type: "historyLoaded" });
+      }
+    } catch (error) {
+      if (!historyLoads.current.isCurrent(g)) return;
+      if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status)) {
+        setHistory([]);
+        setOlderCursor(null);
+        dispatch({ type: "historyLoaded" });
+      }
+      if (before) notice.error("无法读取更早的问答");
+      else setHistoryFailed(true);
     } finally {
       if (historyLoads.current.isCurrent(g)) setHistoryLoading(false);
     }
@@ -157,9 +170,12 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
   }, [kbId, client, loadHistory]);
 
   const running = stream.status === "streaming" || stream.status === "validated";
+  const complete = stream.status === "complete";
+  const awaitingHistory = !!conversationId && (complete || stream.error?.code === "ANSWER_SAVED");
   const send = async (text: string) => {
     const q = text.trim();
-    if (!q || running || historyLoading) return;
+    if (!q || running || historyLoading || awaitingHistory) return;
+    setHistoryFailed(false);
     followBottom.current = true;
     setQuestion("");
     abort.current = new AbortController();
@@ -230,9 +246,10 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
 
   const selectedMessage = history.find((m) => m.id === selected);
   const visible = selectedMessage?.status === "complete" && !selectedMessage.hidden ? selectedMessage : undefined;
-  const citations = visibleCitations(running, stream.citations, visible);
+  const citations = visibleCitations(running || complete, complete ? stream.citations : [], visible);
   const cited = citedSources(citations);
-  const active = !running && highlight?.messageId === visible?.id ? highlight?.index : undefined;
+  const sourceMessageId = complete ? undefined : visible?.id;
+  const active = !running && highlight?.messageId === sourceMessageId ? highlight?.index : undefined;
 
   return (
     <div className="page qa-page qa-workbench">
@@ -246,10 +263,10 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         <Card size="small" className="qa-main">
           <div className="qa-thread" ref={thread}>
           {historyLoading && <LoadingList rows={3} />}
-          {!historyLoading && history.length === 0 && stream.status === "idle" && (
+          {!historyLoading && !historyFailed && history.length === 0 && stream.status === "idle" && (
             <EmptyState icon="chat" title="暂无问答记录" description="输入问题，查找有权访问的生效资料" />
           )}
-          {olderCursor && conversationId && (
+          {olderCursor && conversationId && !awaitingHistory && (
             <Button block className="older-history" onClick={() => void loadHistory(conversationId, olderCursor)}>更早的问答</Button>
           )}
           {history.map((m) => (
@@ -266,7 +283,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   <>
                     <AnswerText
                       text={m.answer ?? ""}
-                      citations={running ? [] : m.citations}
+                      citations={running || complete ? [] : m.citations}
                       activeIndex={m.id === selected ? active : undefined}
                       onCite={(index) => setHighlight(index ? { messageId: m.id, index } : undefined)}
                       onOpenCitation={(index, origin) => { setSelected(m.id); jumpToCitation(index, origin, m.id); }}
@@ -291,7 +308,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
               </div>
             </div>
           ))}
-          {stream.status !== "idle" && stream.status !== "complete" && (
+          {stream.status !== "idle" && (
             <>
               <div className="bubble-user">{stream.question}</div>
               <div className="replay-card">
@@ -301,7 +318,15 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
                   </>
                 )}
                 {stream.status === "cancelled" && <Alert type="info" showIcon title="已停止生成，未完成的回答已丢弃" />}
-                {stream.status === "failed" && stream.error?.code === "ANSWER_SAVED" && <Alert type="info" showIcon title={stream.error.message} />}
+                {complete && (
+                  <>
+                    <AnswerText text={stream.text} citations={stream.citations} activeIndex={active}
+                      onCite={(index) => setHighlight(index ? { index } : undefined)}
+                      onOpenCitation={jumpToCitation} />
+                    <span className="qa-validation">{VALIDATED_NOTE}</span>
+                  </>
+                )}
+                {stream.status === "failed" && stream.error?.code === "ANSWER_SAVED" && <Alert type="info" showIcon title="连接中断，回答已保存" />}
                 {stream.status === "failed" && stream.error?.code === "NO_EVIDENCE" && <NoEvidenceAnswer message={stream.error.message} />}
                 {stream.status === "failed" && stream.error?.code !== "ANSWER_SAVED" && stream.error?.code !== "NO_EVIDENCE" && (
                   <ErrorState code={stream.error?.code ?? "UNKNOWN"} message={stream.error?.message ?? "生成失败"}
@@ -311,10 +336,17 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
               </div>
             </>
           )}
+          {historyFailed && conversationId && (
+            <Alert type="warning" title={awaitingHistory ? "回答已保存，暂时无法读取最新记录" : "无法读取该会话"}
+              action={<Button size="small" loading={historyLoading} onClick={() => {
+                setHistoryLoading(true);
+                void loadHistory(conversationId);
+              }}>重新读取记录</Button>} />
+          )}
           </div>
           <div className="composer" ref={composer}>
             <Input.TextArea rows={3} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={2000}
-              placeholder={modelEnabled ? "输入问题，查找知识库资料" : "对话模型未启用"} disabled={!modelEnabled || running || historyLoading}
+              placeholder={modelEnabled ? "输入问题，查找知识库资料" : "对话模型未启用"} disabled={!modelEnabled || running || historyLoading || awaitingHistory}
               aria-label="问题输入"
               onKeyDown={(e) => {
                 // 输入法组字时的 Enter 只用于确认候选词
@@ -325,7 +357,7 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
             <div className="composer-foot">
               <span className="composer-shortcuts"><kbd>Enter</kbd> 发送 <span>·</span> <kbd>Shift + Enter</kbd> 换行</span>
               {running ? <Button className="stop-btn" onClick={stop}>停止生成</Button>
-                : <Button type="primary" disabled={!modelEnabled || historyLoading || !question.trim()} onClick={() => void send(question)}>发送</Button>}
+                : <Button type="primary" disabled={!modelEnabled || historyLoading || awaitingHistory || !question.trim()} onClick={() => void send(question)}>发送</Button>}
             </div>
           </div>
         </Card>
@@ -333,11 +365,13 @@ export function LiveQa({ client, kbId, modelEnabled }: { client: ApiClient; kbId
         <Card size="small" className="qa-sources-pane" title={cited.length ? `原文摘录（${cited.length}）` : "原文摘录"}>
           <div ref={sourcesPanel}>
             {cited.length === 0 && (
-              <Typography.Text type="secondary">{citations.length || visible ? "此回答无引用来源" : "选择回答查看来源"}</Typography.Text>
+              <Typography.Text type="secondary">
+                {running ? "正在核对引用来源" : complete || visible ? "此回答无引用来源" : "选择回答查看来源"}
+              </Typography.Text>
             )}
             {cited.map((c) => (
               <CitationExcerpt key={`${c.versionId}-${c.index}`} citation={c}
-                active={active === c.index} back={returnToAnswer(c.index, visible?.id)} />
+                activeIndex={active} back={returnToAnswer(c.index, sourceMessageId)} />
             ))}
           </div>
         </Card>

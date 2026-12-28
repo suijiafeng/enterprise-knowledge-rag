@@ -2,7 +2,7 @@
 import { message } from "antd";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ApiClient, Conversation, HistoryMessage } from "../../api/client";
+import { ApiError, type ApiClient, type Conversation, type HistoryMessage } from "../../api/client";
 import { loadPending, savePending } from "../../api/chatRecovery";
 import { LiveQa } from "./LiveQa";
 
@@ -48,6 +48,54 @@ it("仅激活有可见来源的编号，不显示已撤回回答的片段", asyn
 });
 
 describe("question composer", () => {
+  it("继续提问时不沿用上条来源，也不提前断言没有引用", async () => {
+    const client = clientWith({ conversations: async () => [conversation], messages: async () => [answered] });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    fireEvent.click(await screen.findByText("虚构会话"));
+    await screen.findByText("中性回答");
+    const input = screen.getByLabelText("问题输入");
+    fireEvent.change(input, { target: { value: "后续问题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByRole("button", { name: "停止生成" });
+    expect(screen.queryByText("此回答无引用来源")).toBeNull();
+    expect(screen.getByText("正在核对引用来源")).toBeTruthy();
+  });
+
+  const completed = () => new Response([
+    'event: draft\ndata: {"text":"临时显示的完整回答"}\n\n',
+    'event: validated\ndata: {"validation":"metadata-only","citations":[]}\n\n',
+    'event: done\ndata: {"status":"complete","conversationId":"conv"}\n\n',
+  ].join(""), { headers: { "Content-Type": "text/event-stream" } });
+
+  it("问答完成后历史回读失败仍可核对回答，重试只读取历史", async () => {
+    const messages = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue([answered]);
+    const client = clientWith({ messages, raw: vi.fn(async () => completed()) });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    const input = screen.getByLabelText("问题输入");
+    fireEvent.change(input, { target: { value: "虚构问题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const retry = await screen.findByRole("button", { name: "重新读取记录" });
+    expect(screen.getByText("临时显示的完整回答")).toBeTruthy();
+    expect(screen.getByText("虚构问题")).toBeTruthy();
+    fireEvent.click(retry);
+    await screen.findByText("中性回答");
+    expect(screen.queryByText("临时显示的完整回答")).toBeNull();
+    expect(screen.getAllByText("虚构问题")).toHaveLength(1);
+    expect(client.raw).toHaveBeenCalledTimes(1);
+    expect(messages).toHaveBeenCalledTimes(2);
+  });
+
+  it("历史读取被拒绝时丢弃已完成的本地回答", async () => {
+    const messages = vi.fn().mockRejectedValue(new ApiError(403, "FORBIDDEN", "无权访问"));
+    const client = clientWith({ messages, raw: vi.fn(async () => completed()) });
+    render(<LiveQa client={client} kbId="kb" modelEnabled />);
+    const input = screen.getByLabelText("问题输入");
+    fireEvent.change(input, { target: { value: "虚构问题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(messages).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("临时显示的完整回答")).toBeNull();
+  });
+
   it("does not send while an input method is composing, and sends on a plain Enter", async () => {
     const client = clientWith();
     render(<LiveQa client={client} kbId="kb" modelEnabled />);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { ApiError, type ApiClient, type DocumentInfo } from "../../api/client";
@@ -55,6 +55,47 @@ describe("upload document modal", () => {
     expect(client.upload).toHaveBeenCalledWith("kb", "new-doc", "new-version", file);
     expect(client.transition).toHaveBeenCalledTimes(1);
     expect(client.transition).toHaveBeenCalledWith("kb", "new-doc", "new-version", "publish");
+  });
+
+  it("连续提交时只校验并上传一次", async () => {
+    const client = clientWith();
+    const onUploaded = vi.fn();
+    render(<UploadDocumentModal open client={client} kbId="kb" docs={[]} onClose={() => {}} onUploaded={onUploaded} />);
+    pick("资料.md");
+    const submit = screen.getByRole("button", { name: /上传并发布/ });
+    await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+    act(() => {
+      fireEvent.click(submit);
+      fireEvent.click(submit);
+    });
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
+    expect(client.createDocument).toHaveBeenCalledTimes(1);
+    expect(client.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("重试只补做失败的步骤，不重复建文档、建版本或上传", async () => {
+    const client = clientWith({
+      createVersion: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ id: "v" }),
+      upload: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue({ jobId: "j" }),
+      transition: vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined),
+    });
+    const onUploaded = vi.fn();
+    render(<UploadDocumentModal open client={client} kbId="kb" docs={[]} onClose={() => {}} onUploaded={onUploaded} />);
+    pick("资料.md");
+    const submit = screen.getByRole("button", { name: /上传并发布/ });
+    await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+    for (const step of ["新建版本", "上传内容", "发布"]) {
+      fireEvent.click(submit);
+      await screen.findByText(new RegExp(step + "失败"));
+    }
+    fireEvent.click(submit);
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledWith("资料", true));
+    expect(client.createDocument).toHaveBeenCalledTimes(1);
+    expect(client.createVersion).toHaveBeenCalledTimes(2);
+    expect(client.upload).toHaveBeenCalledTimes(2);
+    expect(client.transition).toHaveBeenCalledTimes(2);
+    expect(client.transition).toHaveBeenLastCalledWith("kb", "new-doc", "v", "publish");
   });
 
   it("only uploads when the deployment requires a separate approval", async () => {
